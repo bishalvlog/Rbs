@@ -14,6 +14,8 @@ public enum OrderItemStatus : byte { Pending = 1, Sent = 2, Ready = 3, Served = 
 
 public enum DiscountType : byte { Percentage = 1, FlatAmount = 2 }
 
+public enum DiscountAppliesTo : byte { Bill = 1, Items = 2 }
+
 public enum BillStatus : byte { Unpaid = 1, PartiallyPaid = 2, Paid = 3, Void = 4, Refunded = 5 }
 
 /// <summary>Advance = a reservation deposit applied to the final bill (gap I7).</summary>

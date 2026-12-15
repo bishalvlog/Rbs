@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
+using Rbs.Application.Features.Access;
 using Rbs.Application.Features.Auth;
 
 namespace Rbs.Api.Controllers;
@@ -43,6 +44,10 @@ public sealed class AuthController(AuthService auth, IConfiguration config) : Ap
 
     [HttpGet("me")]
     public Task<MeDto> Me(CancellationToken ct) => auth.MeAsync(ct);
+
+    /// <summary>The signed-in user's sidebar: the screens they may open, nested, with the actions allowed on each.</summary>
+    [HttpGet("menu")]
+    public Task<IReadOnlyList<UserMenuDto>> Menu([FromServices] MenuAccessService menuAccess, CancellationToken ct) => menuAccess.MyMenuAsync(ct);
 
     /// <summary>Users who can quick-switch with a PIN on a shared tablet.</summary>
     [AllowAnonymous, HttpGet("pin-users")]

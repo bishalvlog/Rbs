@@ -45,6 +45,10 @@ public interface IRbsDbContext
     DbSet<Supplier> Suppliers { get; }
     DbSet<PurchaseOrder> PurchaseOrders { get; }
     DbSet<PurchaseOrderItem> PurchaseOrderItems { get; }
+    DbSet<NavMenu> NavMenus { get; }
+    DbSet<SystemSetting> SystemSettings { get; }
+    DbSet<DiscountMenuItem> DiscountMenuItems { get; }
+    DbSet<DiscountCategory> DiscountCategories { get; }
 
     /// <summary>Any entity set; used by the generic CRUD services.</summary>
     DbSet<TEntity> Set<TEntity>() where TEntity : class;

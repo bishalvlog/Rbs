@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Rbs.Application.Abstractions;
 using Rbs.Application.Common;
+using Rbs.Application.Features.Settings;
 using Rbs.Domain.Common;
 using Rbs.Domain.Entities;
 
@@ -9,12 +10,13 @@ namespace Rbs.Application.Features.Auth;
 /// <summary>Login, refresh-token rotation, PIN login and manager PIN override (FR-AUTH-01, 04, 05, 06; gaps I1, I3).</summary>
 public sealed class AuthService(
     IRbsDbContext db, ICurrentUser current, IClock clock, IPasswordService passwords,
-    ITokenService tokens, PermissionService permissions, ITenantContext tenant)
+    ITokenService tokens, PermissionService permissions, ITenantContext tenant, SystemSettingService settings)
 {
-    public const int MaxFailedAttempts = 5;
-    public static readonly TimeSpan LockoutDuration = TimeSpan.FromMinutes(15);
-    public static readonly TimeSpan OverrideLifetime = TimeSpan.FromSeconds(60);
     private static readonly TimeSpan SessionRefreshLifetime = TimeSpan.FromHours(12);
+
+    // lockout and approval limits are system settings an admin can change at runtime
+    private Task<int> MaxFailedAttemptsAsync(CancellationToken ct) => settings.GetIntAsync(SystemSettingKeys.MaxFailedLogins, ct);
+    private async Task<TimeSpan> LockoutDurationAsync(CancellationToken ct) => TimeSpan.FromMinutes(await settings.GetIntAsync(SystemSettingKeys.LockoutMinutes, ct));
 
     public async Task<AuthResult> LoginAsync(LoginRequest request, string? device, CancellationToken ct)
     {
@@ -23,7 +25,7 @@ public sealed class AuthService(
         if (user is null) throw new AuthenticationFailedException("Incorrect username or password.");
         var now = clock.UtcNow;
         if (user.LockoutEnd > now)
-            throw new LockedException($"Account locked after {MaxFailedAttempts} failed attempts.", user.LockoutEnd.Value);
+            throw new LockedException($"Account locked after {await MaxFailedAttemptsAsync(ct)} failed attempts.", user.LockoutEnd.Value);
         if (!user.IsActive) throw new AuthenticationFailedException("This account is deactivated.");
 
         if (!passwords.Verify(user, user.PasswordHash, request.Password))
@@ -58,22 +60,24 @@ public sealed class AuthService(
     private async Task RegisterFailureAsync(User user, bool isPin, CancellationToken ct)
     {
         var now = clock.UtcNow;
+        var maxFailed = await MaxFailedAttemptsAsync(ct);
+        var lockout = await LockoutDurationAsync(ct);
         DateTime? lockedUntil = null;
         if (isPin)
         {
             user.PinFailedCount++;
-            if (user.PinFailedCount >= MaxFailedAttempts) { user.PinLockoutEnd = lockedUntil = now + LockoutDuration; user.PinFailedCount = 0; }
+            if (user.PinFailedCount >= maxFailed) { user.PinLockoutEnd = lockedUntil = now + lockout; user.PinFailedCount = 0; }
         }
         else
         {
             user.FailedLoginCount++;
-            if (user.FailedLoginCount >= MaxFailedAttempts) { user.LockoutEnd = lockedUntil = now + LockoutDuration; user.FailedLoginCount = 0; }
+            if (user.FailedLoginCount >= maxFailed) { user.LockoutEnd = lockedUntil = now + lockout; user.FailedLoginCount = 0; }
         }
         Audit.Write(db, current, clock, isPin ? "PinLoginFailed" : "LoginFailed", nameof(User), user.UserId,
             userIdOverride: user.UserId, outletId: user.OutletId);
         await db.SaveChangesAsync(ct);
         if (lockedUntil.HasValue)
-            throw new LockedException($"Locked for {LockoutDuration.TotalMinutes:0} minutes after {MaxFailedAttempts} failed attempts.", lockedUntil.Value);
+            throw new LockedException($"Locked for {lockout.TotalMinutes:0} minutes after {maxFailed} failed attempts.", lockedUntil.Value);
     }
 
     private async Task<AuthResult> CompleteLoginAsync(User user, string? device, bool persistent, string action, CancellationToken ct)
@@ -173,7 +177,7 @@ public sealed class AuthService(
         approver.PinFailedCount = 0;
 
         var token = tokens.CreateRandomToken();
-        var expires = now + OverrideLifetime;
+        var expires = now + TimeSpan.FromSeconds(await settings.GetIntAsync(SystemSettingKeys.ApprovalSeconds, ct));
         db.OverrideTokens.Add(new OverrideToken
         {
             TokenHash = tokens.HashToken(token), ApproverUserId = approver.UserId, RequestedByUserId = current.UserId,

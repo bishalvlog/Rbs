@@ -549,6 +549,9 @@ namespace Rbs.Migrations.SqlServer
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("DiscountId"));
 
+                    b.Property<byte>("AppliesTo")
+                        .HasColumnType("tinyint");
+
                     b.Property<string>("Code")
                         .HasMaxLength(30)
                         .IsUnicode(false)
@@ -613,6 +616,36 @@ namespace Rbs.Migrations.SqlServer
                     b.HasIndex("OutletId");
 
                     b.ToTable("Discounts");
+                });
+
+            modelBuilder.Entity("Rbs.Domain.Entities.DiscountCategory", b =>
+                {
+                    b.Property<int>("DiscountId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("CategoryId")
+                        .HasColumnType("int");
+
+                    b.HasKey("DiscountId", "CategoryId");
+
+                    b.HasIndex("CategoryId");
+
+                    b.ToTable("DiscountCategories");
+                });
+
+            modelBuilder.Entity("Rbs.Domain.Entities.DiscountMenuItem", b =>
+                {
+                    b.Property<int>("DiscountId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("MenuItemId")
+                        .HasColumnType("int");
+
+                    b.HasKey("DiscountId", "MenuItemId");
+
+                    b.HasIndex("MenuItemId");
+
+                    b.ToTable("DiscountMenuItems");
                 });
 
             modelBuilder.Entity("Rbs.Domain.Entities.DocumentSequence", b =>
@@ -986,6 +1019,90 @@ namespace Rbs.Migrations.SqlServer
                     b.HasIndex("TaxId");
 
                     b.ToTable("MenuItems");
+                });
+
+            modelBuilder.Entity("Rbs.Domain.Entities.NavMenu", b =>
+                {
+                    b.Property<int>("NavMenuId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("NavMenuId"));
+
+                    b.Property<string>("AddPermissions")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("CreatedBy")
+                        .HasColumnType("int");
+
+                    b.Property<string>("DeletePermissions")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<string>("EditPermissions")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<string>("Icon")
+                        .HasMaxLength(50)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(50)");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Key")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(50)");
+
+                    b.Property<int?>("ParentId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Route")
+                        .HasMaxLength(200)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(200)");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("UpdatedBy")
+                        .HasColumnType("int");
+
+                    b.Property<string>("ViewPermissions")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.HasKey("NavMenuId");
+
+                    b.HasIndex("Key")
+                        .IsUnique()
+                        .HasFilter("[IsDeleted] = 0");
+
+                    b.HasIndex("ParentId");
+
+                    b.ToTable("NavMenus");
                 });
 
             modelBuilder.Entity("Rbs.Domain.Entities.Order", b =>
@@ -2087,6 +2204,60 @@ namespace Rbs.Migrations.SqlServer
                     b.ToTable("Suppliers");
                 });
 
+            modelBuilder.Entity("Rbs.Domain.Entities.SystemSetting", b =>
+                {
+                    b.Property<int>("SystemSettingId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("SystemSettingId"));
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("CreatedBy")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("IsDeleted")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Key")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(100)");
+
+                    b.Property<int?>("OutletId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("UpdatedBy")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Value")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.HasKey("SystemSettingId");
+
+                    b.HasIndex("Key")
+                        .IsUnique()
+                        .HasDatabaseName("UX_SystemSettings_Global")
+                        .HasFilter("[OutletId] IS NULL AND [IsDeleted] = 0");
+
+                    b.HasIndex("OutletId");
+
+                    b.HasIndex("Key", "OutletId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_SystemSettings_Outlet")
+                        .HasFilter("[OutletId] IS NOT NULL AND [IsDeleted] = 0");
+
+                    b.ToTable("SystemSettings");
+                });
+
             modelBuilder.Entity("Rbs.Domain.Entities.Tax", b =>
                 {
                     b.Property<int>("TaxId")
@@ -2377,6 +2548,36 @@ namespace Rbs.Migrations.SqlServer
                         .HasForeignKey("OutletId");
                 });
 
+            modelBuilder.Entity("Rbs.Domain.Entities.DiscountCategory", b =>
+                {
+                    b.HasOne("Rbs.Domain.Entities.MenuCategory", null)
+                        .WithMany()
+                        .HasForeignKey("CategoryId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Rbs.Domain.Entities.Discount", null)
+                        .WithMany("Categories")
+                        .HasForeignKey("DiscountId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Rbs.Domain.Entities.DiscountMenuItem", b =>
+                {
+                    b.HasOne("Rbs.Domain.Entities.Discount", null)
+                        .WithMany("MenuItems")
+                        .HasForeignKey("DiscountId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Rbs.Domain.Entities.MenuItem", null)
+                        .WithMany()
+                        .HasForeignKey("MenuItemId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Rbs.Domain.Entities.DocumentSequence", b =>
                 {
                     b.HasOne("Rbs.Domain.Entities.Outlet", null)
@@ -2488,6 +2689,15 @@ namespace Rbs.Migrations.SqlServer
                     b.Navigation("KitchenStation");
 
                     b.Navigation("Tax");
+                });
+
+            modelBuilder.Entity("Rbs.Domain.Entities.NavMenu", b =>
+                {
+                    b.HasOne("Rbs.Domain.Entities.NavMenu", "Parent")
+                        .WithMany()
+                        .HasForeignKey("ParentId");
+
+                    b.Navigation("Parent");
                 });
 
             modelBuilder.Entity("Rbs.Domain.Entities.Order", b =>
@@ -2807,6 +3017,13 @@ namespace Rbs.Migrations.SqlServer
                         .HasForeignKey("OutletId");
                 });
 
+            modelBuilder.Entity("Rbs.Domain.Entities.SystemSetting", b =>
+                {
+                    b.HasOne("Rbs.Domain.Entities.Outlet", null)
+                        .WithMany()
+                        .HasForeignKey("OutletId");
+                });
+
             modelBuilder.Entity("Rbs.Domain.Entities.User", b =>
                 {
                     b.HasOne("Rbs.Domain.Entities.Outlet", "Outlet")
@@ -2846,6 +3063,13 @@ namespace Rbs.Migrations.SqlServer
             modelBuilder.Entity("Rbs.Domain.Entities.CreditNote", b =>
                 {
                     b.Navigation("Items");
+                });
+
+            modelBuilder.Entity("Rbs.Domain.Entities.Discount", b =>
+                {
+                    b.Navigation("Categories");
+
+                    b.Navigation("MenuItems");
                 });
 
             modelBuilder.Entity("Rbs.Domain.Entities.Kot", b =>

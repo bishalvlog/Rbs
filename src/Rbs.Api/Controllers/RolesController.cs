@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Mvc;
 using Rbs.Api.Infrastructure;
 using Rbs.Application.Common;
+using Rbs.Application.Features.Access;
 using Rbs.Application.Features.Users;
 
 namespace Rbs.Api.Controllers;
@@ -10,8 +11,16 @@ namespace Rbs.Api.Controllers;
 /// always has every permission; non-admins can only grant permissions they hold themselves.
 /// </summary>
 [Route(Base + "roles")]
-public sealed class RolesController(UserService users) : ApiController
+public sealed class RolesController(UserService users, MenuAccessService menuAccess) : ApiController
 {
+    /// <summary>The role's View / Add / Edit / Delete grid over the navigation menu.</summary>
+    [HttpGet("{id:int}/menu-access"), HasPermission(ViewRoles)]
+    public Task<RoleMenuAccessDto> MenuAccess(int id, CancellationToken ct) => menuAccess.RoleAccessAsync(id, ct);
+
+    /// <summary>Ticks or clears grid cells (null leaves a cell as it is); grants and removes the mapped permission codes.</summary>
+    [HttpPut("{id:int}/menu-access"), HasPermission(Perm.RoleManage)]
+    public Task<RoleMenuAccessDto> SaveMenuAccess(int id, SaveRoleMenuAccessRequest r, CancellationToken ct) => menuAccess.SaveRoleAccessAsync(id, r, ct);
+
     // per action, not on the class: stacked [HasPermission] attributes must all pass
     private const string ViewRoles = Perm.UserManage + "|" + Perm.RoleManage;
 

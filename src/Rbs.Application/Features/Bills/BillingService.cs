@@ -241,7 +241,7 @@ public sealed class BillingService(
         if (r.DiscountId.HasValue || !string.IsNullOrWhiteSpace(r.CouponCode))
         {
             var code = r.CouponCode?.Trim().ToUpperInvariant();
-            scheme = await db.Discounts.FirstOrDefaultAsync(d =>
+            scheme = await db.Discounts.Include(d => d.MenuItems).Include(d => d.Categories).FirstOrDefaultAsync(d =>
                          (r.DiscountId.HasValue ? d.DiscountId == r.DiscountId : d.Code == code) && (d.OutletId == null || d.OutletId == bill.OutletId), ct)
                      ?? throw new DomainException(r.DiscountId.HasValue ? "Discount scheme not found." : "Coupon code not recognised.");
             if (!scheme.IsActive || scheme.ValidFrom > now || (scheme.ValidTo.HasValue && scheme.ValidTo < now))
@@ -252,9 +252,19 @@ public sealed class BillingService(
         var value = scheme?.Value ?? r.Value ?? 0;
         var isPct = type == DiscountType.Percentage;
 
-        if (r.Scope == DiscountScope.Items)
+        if (r.Scope == DiscountScope.Items || scheme?.AppliesTo == DiscountAppliesTo.Items)
         {
-            var ids = r.BillItemIds!.ToHashSet();
+            HashSet<int> ids;
+            if (scheme?.AppliesTo == DiscountAppliesTo.Items)
+            {
+                // an item scheme picks its own lines; lines the cashier names must be among them
+                var eligible = await EligibleLinesAsync(bill, scheme, ct);
+                if (eligible.Count == 0) throw new DomainException($"No item on this bill is covered by {scheme.Name}.");
+                ids = r.BillItemIds is { Count: > 0 } ? r.BillItemIds.ToHashSet() : eligible;
+                if (ids.Any(x => !eligible.Contains(x))) throw new DomainException($"{scheme.Name} does not cover every chosen item.");
+                if (r.RedeemPoints > 0) throw new DomainException("Points are redeemed on the whole bill.");
+            }
+            else ids = (r.BillItemIds is { Count: > 0 } ? r.BillItemIds : throw new DomainException("Choose the items to discount.")).ToHashSet();
             if (ids.Any(x => bill.Items.All(i => i.BillItemId != x))) throw new DomainException("An item is not on this bill.");
             foreach (var item in bill.Items.Where(i => ids.Contains(i.BillItemId)))
             {
@@ -302,6 +312,22 @@ public sealed class BillingService(
         if (bill.Order!.CustomerId is null && r.CustomerId.HasValue) bill.Order.CustomerId = r.CustomerId;
         await SaveAsync(ct);
         return await GetAsync(id, ct);
+    }
+
+    /// <summary>Bill lines whose menu item, its category or that category's parent is a target of the item discount.</summary>
+    private async Task<HashSet<int>> EligibleLinesAsync(Bill bill, Discount scheme, CancellationToken ct)
+    {
+        var items = scheme.MenuItems.Select(x => x.MenuItemId).ToList();
+        var categories = scheme.Categories.Select(x => x.CategoryId).ToList();
+        var billItemIds = bill.Items.Select(i => i.BillItemId).ToList();
+        return (await db.BillItems.AsNoTracking()
+                .Where(b => billItemIds.Contains(b.BillItemId))
+                .Where(b => items.Contains(b.OrderItem!.MenuItemId)
+                            || categories.Contains(b.OrderItem!.MenuItem!.CategoryId)
+                            || (b.OrderItem!.MenuItem!.Category!.ParentCategoryId != null
+                                && categories.Contains(b.OrderItem.MenuItem.Category.ParentCategoryId.Value)))
+                .Select(b => b.BillItemId).ToListAsync(ct))
+            .ToHashSet();
     }
 
     private async Task<Bill> LoadEditableAsync(int id, string? rowVersion, CancellationToken ct)

@@ -71,7 +71,9 @@ public sealed class ApplyDiscountRequestValidator : AbstractValidator<ApplyDisco
         RuleFor(x => x.Value).LessThanOrEqualTo(100).When(x => x.DiscountType == DiscountType.Percentage);
         RuleFor(x => x).Must(x => x.DiscountId.HasValue || !string.IsNullOrWhiteSpace(x.CouponCode) || (x.DiscountType.HasValue && x.Value.HasValue) || x.RedeemPoints > 0)
             .WithMessage("Choose a discount scheme, enter a coupon code, or enter a percentage or amount.");
-        RuleFor(x => x.BillItemIds).NotEmpty().When(x => x.Scope == DiscountScope.Items).WithMessage("Choose the items to discount.");
+        // a chosen scheme can pick its own lines (item discounts); a manual % or amount needs them named
+        RuleFor(x => x.BillItemIds).NotEmpty().When(x => x.Scope == DiscountScope.Items && !x.DiscountId.HasValue && string.IsNullOrWhiteSpace(x.CouponCode))
+            .WithMessage("Choose the items to discount.");
         RuleFor(x => x.RedeemPoints).GreaterThanOrEqualTo(0);
         RuleFor(x => x.RedeemPoints).Equal(0).When(x => x.Scope == DiscountScope.Items).WithMessage("Points are redeemed on the whole bill.");
         RuleFor(x => x.CouponCode).MaximumLength(30);

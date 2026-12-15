@@ -2,6 +2,7 @@ using FluentValidation;
 using Microsoft.EntityFrameworkCore;
 using Rbs.Application.Abstractions;
 using Rbs.Application.Common;
+using Rbs.Application.Features.Settings;
 using Rbs.Domain.Common;
 using Rbs.Domain.Entities;
 using Rbs.Domain.Enums;
@@ -40,7 +41,7 @@ public sealed class StockAdjustmentRequestValidator : AbstractValidator<StockAdj
 }
 
 /// <summary>Inventory items, wastage and adjustments, low-stock alerts (FR-INV-01, 03, 04).</summary>
-public sealed class InventoryService(IRbsDbContext db, ICurrentUser current, IClock clock, IRealtimeNotifier notifier)
+public sealed class InventoryService(IRbsDbContext db, ICurrentUser current, IClock clock, IRealtimeNotifier notifier, SystemSettingService settings)
 {
     private static InventoryItemDto Map(InventoryItem i) => new(i.InventoryItemId, i.Name, i.Unit, i.CurrentStock, i.ReorderLevel, i.AverageCost,
         Money.Round2(Math.Max(i.CurrentStock, 0) * i.AverageCost), i.IsLow, Convert.ToBase64String(i.RowVersion));
@@ -96,7 +97,8 @@ public sealed class InventoryService(IRbsDbContext db, ICurrentUser current, ICl
         var item = await FindAsync(r.InventoryItemId, ct);
         if (!string.IsNullOrEmpty(r.RowVersion)) db.SetOriginalRowVersion(item, Convert.FromBase64String(r.RowVersion));
         var qty = r.Type == StockTxnType.Wastage ? -Math.Abs(r.Quantity) : r.Quantity;
-        if (item.CurrentStock + qty < 0) throw new DomainException($"Only {item.CurrentStock:0.###} {item.Unit} in stock.");
+        if (item.CurrentStock + qty < 0 && !await settings.GetBoolAsync(SystemSettingKeys.AllowNegativeStock, ct))
+            throw new DomainException($"Only {item.CurrentStock:0.###} {item.Unit} in stock.");
         var wasLow = item.IsLow;
         item.CurrentStock += qty;
         db.StockTransactions.Add(new StockTransaction

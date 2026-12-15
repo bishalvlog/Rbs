@@ -48,6 +48,10 @@ public class RbsDbContext(DbContextOptions options) : DbContext(options), IRbsDb
     public DbSet<Supplier> Suppliers => Set<Supplier>();
     public DbSet<PurchaseOrder> PurchaseOrders => Set<PurchaseOrder>();
     public DbSet<PurchaseOrderItem> PurchaseOrderItems => Set<PurchaseOrderItem>();
+    public DbSet<NavMenu> NavMenus => Set<NavMenu>();
+    public DbSet<SystemSetting> SystemSettings => Set<SystemSetting>();
+    public DbSet<DiscountMenuItem> DiscountMenuItems => Set<DiscountMenuItem>();
+    public DbSet<DiscountCategory> DiscountCategories => Set<DiscountCategory>();
 
     private DatabaseProvider Provider => DatabaseProviders.Of(this);
 

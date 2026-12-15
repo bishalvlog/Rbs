@@ -18,6 +18,25 @@ public class Discount : AuditableEntity
     public DateTime? ValidTo { get; set; }
     public bool RequiresApproval { get; set; }
     public bool IsActive { get; set; } = true;
+
+    /// <summary>Bill: the whole bill. Items: only lines whose menu item, or its category, is a target below.</summary>
+    public DiscountAppliesTo AppliesTo { get; set; } = DiscountAppliesTo.Bill;
+    public List<DiscountMenuItem> MenuItems { get; set; } = [];
+    public List<DiscountCategory> Categories { get; set; } = [];
+}
+
+/// <summary>A menu item an item discount applies to.</summary>
+public class DiscountMenuItem
+{
+    public int DiscountId { get; set; }
+    public int MenuItemId { get; set; }
+}
+
+/// <summary>A menu category an item discount applies to (its sub-categories included).</summary>
+public class DiscountCategory
+{
+    public int DiscountId { get; set; }
+    public int CategoryId { get; set; }
 }
 
 public class Bill : AuditableEntity, IOutletOwned, IConcurrencyVersioned

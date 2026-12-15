@@ -4,6 +4,7 @@ using Rbs.Application.Abstractions;
 using Rbs.Application.Common;
 using Rbs.Domain.Common;
 using Rbs.Domain.Entities;
+using Rbs.Domain.Enums;
 using Rbs.Domain.Services;
 
 namespace Rbs.Application.Features.Outlets;
@@ -72,7 +73,8 @@ public sealed class OutletService(IRbsDbContext db, ICurrentUser current, IClock
         var q = db.Discounts.AsNoTracking().Where(d => d.OutletId == null || d.OutletId == current.OutletId);
         if (activeOnly) q = q.Where(d => d.IsActive && d.ValidFrom <= now && (d.ValidTo == null || d.ValidTo >= now));
         return await q.OrderBy(d => d.Name).Select(d => new DiscountDto(d.DiscountId, d.OutletId, d.Name, d.Code, d.DiscountType, d.Value,
-            d.MinBillAmount, d.MaxDiscountAmount, d.ValidFrom, d.ValidTo, d.RequiresApproval, d.IsActive)).ToListAsync(ct);
+            d.MinBillAmount, d.MaxDiscountAmount, d.ValidFrom, d.ValidTo, d.RequiresApproval, d.IsActive, d.AppliesTo,
+            d.MenuItems.Select(x => x.MenuItemId).ToList(), d.Categories.Select(x => x.CategoryId).ToList())).ToListAsync(ct);
     }
 
     public async Task<DiscountDto> SaveDiscountAsync(int? id, SaveDiscountRequest r, CancellationToken ct)
@@ -82,7 +84,22 @@ public sealed class OutletService(IRbsDbContext db, ICurrentUser current, IClock
             throw new ConflictException($"Coupon code '{code}' is already used.");
         var d = id is null
             ? db.Discounts.Add(new Discount()).Entity
-            : await db.Discounts.FirstOrDefaultAsync(x => x.DiscountId == id && (x.OutletId == null || x.OutletId == current.OutletId), ct) ?? throw new NotFoundException("Discount", id);
+            : await db.Discounts.Include(x => x.MenuItems).Include(x => x.Categories)
+                  .FirstOrDefaultAsync(x => x.DiscountId == id && (x.OutletId == null || x.OutletId == current.OutletId), ct) ?? throw new NotFoundException("Discount", id);
+
+        // item discounts: every target must be a menu item or category of this outlet
+        var itemIds = r.AppliesTo == DiscountAppliesTo.Items ? (r.MenuItemIds ?? []).Distinct().ToList() : [];
+        var categoryIds = r.AppliesTo == DiscountAppliesTo.Items ? (r.CategoryIds ?? []).Distinct().ToList() : [];
+        if (itemIds.Count > 0 && await db.MenuItems.CountAsync(i => itemIds.Contains(i.MenuItemId) && i.Category!.OutletId == current.OutletId, ct) != itemIds.Count)
+            throw new DomainException("A menu item was not found at this outlet.");
+        if (categoryIds.Count > 0 && await db.MenuCategories.CountAsync(c => categoryIds.Contains(c.CategoryId) && c.OutletId == current.OutletId, ct) != categoryIds.Count)
+            throw new DomainException("A menu category was not found at this outlet.");
+        d.AppliesTo = r.AppliesTo;
+        d.MenuItems.RemoveAll(x => !itemIds.Contains(x.MenuItemId));
+        d.MenuItems.AddRange(itemIds.Where(i => d.MenuItems.All(x => x.MenuItemId != i)).Select(i => new DiscountMenuItem { MenuItemId = i }));
+        d.Categories.RemoveAll(x => !categoryIds.Contains(x.CategoryId));
+        d.Categories.AddRange(categoryIds.Where(c => d.Categories.All(x => x.CategoryId != c)).Select(c => new DiscountCategory { CategoryId = c }));
+
         d.OutletId = r.AllOutlets ? null : current.OutletId;
         d.Name = r.Name.Trim();
         d.Code = code;

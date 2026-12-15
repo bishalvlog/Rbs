@@ -1,4 +1,6 @@
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using Rbs.Domain.Entities;
 
@@ -9,6 +11,13 @@ internal static class Cfg
     public const string NotDeleted = "\"IsDeleted\" = false";
 
     public static PropertyBuilder<T> Varchar<T>(this PropertyBuilder<T> p, int len) => p.HasMaxLength(len).IsUnicode(false);
+
+    /// <summary>A short list of codes stored as one JSON text column.</summary>
+    public static PropertyBuilder<List<string>> JsonList(this PropertyBuilder<List<string>> p) => p.HasConversion(
+            v => JsonSerializer.Serialize(v, (JsonSerializerOptions?)null),
+            v => JsonSerializer.Deserialize<List<string>>(v, (JsonSerializerOptions?)null) ?? new List<string>(),
+            new ValueComparer<List<string>>((a, b) => a!.SequenceEqual(b!), v => v.Aggregate(0, (h, s) => HashCode.Combine(h, s)), v => v.ToList()))
+        .HasMaxLength(1000);
 }
 
 internal sealed class OutletCfg : IEntityTypeConfiguration<Outlet>
@@ -345,6 +354,57 @@ internal sealed class DiscountCfg : IEntityTypeConfiguration<Discount>
         e.Property(x => x.Name).HasMaxLength(100);
         e.Property(x => x.Code).Varchar(30);
         e.HasIndex(x => x.Code).IsUnique().HasFilter("\"Code\" IS NOT NULL AND \"IsDeleted\" = false");
+        e.HasOne<Outlet>().WithMany().HasForeignKey(x => x.OutletId);
+        e.HasMany(x => x.MenuItems).WithOne().HasForeignKey(x => x.DiscountId).OnDelete(DeleteBehavior.Cascade);
+        e.HasMany(x => x.Categories).WithOne().HasForeignKey(x => x.DiscountId).OnDelete(DeleteBehavior.Cascade);
+    }
+}
+
+internal sealed class DiscountMenuItemCfg : IEntityTypeConfiguration<DiscountMenuItem>
+{
+    public void Configure(EntityTypeBuilder<DiscountMenuItem> e)
+    {
+        e.HasKey(x => new { x.DiscountId, x.MenuItemId });
+        e.HasOne<MenuItem>().WithMany().HasForeignKey(x => x.MenuItemId);
+    }
+}
+
+internal sealed class DiscountCategoryCfg : IEntityTypeConfiguration<DiscountCategory>
+{
+    public void Configure(EntityTypeBuilder<DiscountCategory> e)
+    {
+        e.HasKey(x => new { x.DiscountId, x.CategoryId });
+        e.HasOne<MenuCategory>().WithMany().HasForeignKey(x => x.CategoryId);
+    }
+}
+
+internal sealed class NavMenuCfg : IEntityTypeConfiguration<NavMenu>
+{
+    public void Configure(EntityTypeBuilder<NavMenu> e)
+    {
+        e.Property(x => x.Key).Varchar(50);
+        e.HasIndex(x => x.Key).IsUnique().HasFilter(Cfg.NotDeleted);
+        e.Property(x => x.Title).HasMaxLength(100);
+        e.Property(x => x.Route).Varchar(200);
+        e.Property(x => x.Icon).Varchar(50);
+        e.Property(x => x.ViewPermissions).JsonList();
+        e.Property(x => x.AddPermissions).JsonList();
+        e.Property(x => x.EditPermissions).JsonList();
+        e.Property(x => x.DeletePermissions).JsonList();
+        e.HasOne(x => x.Parent).WithMany().HasForeignKey(x => x.ParentId);
+    }
+}
+
+internal sealed class SystemSettingCfg : IEntityTypeConfiguration<SystemSetting>
+{
+    public void Configure(EntityTypeBuilder<SystemSetting> e)
+    {
+        e.Property(x => x.Key).Varchar(100);
+        e.Property(x => x.Value).HasMaxLength(500);
+        // one global value and at most one override per outlet (NULLs never collide in a unique index, hence two filters)
+        e.HasIndex(x => x.Key).IsUnique().HasFilter("\"OutletId\" IS NULL AND \"IsDeleted\" = false").HasDatabaseName("UX_SystemSettings_Global");
+        e.HasIndex(x => new { x.Key, x.OutletId }).IsUnique().HasFilter("\"OutletId\" IS NOT NULL AND \"IsDeleted\" = false")
+            .HasDatabaseName("UX_SystemSettings_Outlet");
         e.HasOne<Outlet>().WithMany().HasForeignKey(x => x.OutletId);
     }
 }

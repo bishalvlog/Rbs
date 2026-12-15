@@ -129,7 +129,8 @@ public sealed class UserService(
             })
             .ToListAsync(ct);
         return roles.Select(r => new RoleDto(r.RoleId, r.Name, r.Description,
-            (r.IsSuperAdmin ? Perm.All : r.Permissions).Order().ToList(), r.Users, r.IsSuperAdmin)).ToList();
+            (r.IsSuperAdmin ? Perm.All : r.Permissions).Order().ToList(), r.Users, r.IsSuperAdmin,
+            r.IsSuperAdmin || r.Permissions.Contains(Perm.OutletSwitch))).ToList();
     }
 
     public async Task<RoleDto> RoleAsync(int id, CancellationToken ct) =>
@@ -145,6 +146,8 @@ public sealed class UserService(
         var name = r.Name.Trim();
         if (await db.Roles.AnyAsync(x => x.Name == name && x.RoleId != id, ct)) throw new ConflictException($"Role '{name}' already exists.");
         var requested = r.Permissions.Distinct().ToList();
+        if (r.AllOutlets == true && !requested.Contains(Perm.OutletSwitch)) requested.Add(Perm.OutletSwitch);
+        if (r.AllOutlets == false) requested.Remove(Perm.OutletSwitch);
         Role role;
         if (id is null)
         {

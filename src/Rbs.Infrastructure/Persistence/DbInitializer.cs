@@ -44,6 +44,7 @@ public sealed class DbInitializer(
     {
         if (db.Database.IsRelational()) await db.Database.MigrateAsync(ct);
         await SeedReferenceDataAsync(ct);
+        await SeedNavMenusAsync(ct);
         if (DemoData) await SeedDemoDataAsync(ct);
     }
 
@@ -115,6 +116,74 @@ public sealed class DbInitializer(
             else
                 log.LogInformation("Created the first admin user 'admin'.");
         }
+    }
+
+    private sealed record MenuSeed(string Key, string Title, string? Route, string? Icon, string[]? View = null, string[]? Add = null,
+        string[]? Edit = null, string[]? Delete = null, MenuSeed[]? Children = null);
+
+    /// <summary>
+    /// The starting navigation menu, created once (when there is none) and managed at runtime after that. Each action maps to
+    /// the permission codes the API already checks; approvals and outlet switching stay as permissions on the role itself.
+    /// </summary>
+    private static readonly MenuSeed[] DefaultMenu =
+    [
+        new("dashboard", "Dashboard", "/dashboard", "dashboard", View: [Perm.ReportView]),
+        new("tables", "Tables", "/tables", "table", View: [Perm.TableView]),
+        new("orders", "Orders", "/orders", "receipt", View: [Perm.TableView], Add: [Perm.OrderCreate], Edit: [Perm.OrderCreate]),
+        new("kitchen", "Kitchen display", "/kitchen", "chef", View: [Perm.KotUpdate], Edit: [Perm.KotUpdate]),
+        new("bills", "Bills", "/bills", "invoice", View: [Perm.BillPrint], Add: [Perm.BillCreate, Perm.PaymentCreate]),
+        new("shifts", "Shifts", "/shifts", "clock", View: [Perm.ShiftManage], Add: [Perm.ShiftManage], Edit: [Perm.ShiftManage]),
+        new("reservations", "Reservations", "/reservations", "calendar",
+            View: [Perm.ReservationManage], Add: [Perm.ReservationManage], Edit: [Perm.ReservationManage], Delete: [Perm.ReservationManage]),
+        new("customers", "Customers", "/customers", "users", View: [Perm.CustomerView], Add: [Perm.CustomerView], Edit: [Perm.CustomerView]),
+        new("food-menu", "Menu", "/menu", "book", View: [Perm.MenuView], Add: [Perm.MenuManage], Edit: [Perm.MenuManage], Delete: [Perm.MenuManage]),
+        new("inventory", "Inventory", "/inventory", "box", View: [Perm.StockView], Add: [Perm.StockAdjust], Edit: [Perm.StockAdjust], Delete: [Perm.StockAdjust]),
+        new("purchasing", "Purchasing", "/purchasing", "truck",
+            View: [Perm.PurchaseManage], Add: [Perm.PurchaseManage], Edit: [Perm.PurchaseManage], Delete: [Perm.PurchaseManage]),
+        new("reports", "Reports", "/reports", "chart", View: [Perm.ReportView]),
+        new("settings", "Settings", null, "settings", Children:
+        [
+            new("settings.outlet", "Outlet settings", "/settings/outlet", null, View: [Perm.SettingsManage], Edit: [Perm.SettingsManage]),
+            // the screen needs settings.manage; the tax list API itself stays readable with menu.view (billing needs the rates)
+            new("settings.taxes", "Taxes", "/settings/taxes", null,
+                View: [Perm.SettingsManage], Add: [Perm.SettingsManage], Edit: [Perm.SettingsManage], Delete: [Perm.SettingsManage]),
+            new("settings.discounts", "Discounts", "/settings/discounts", null, View: [Perm.SettingsManage], Add: [Perm.SettingsManage], Edit: [Perm.SettingsManage]),
+            new("settings.stations", "Kitchen stations", "/settings/kitchen-stations", null,
+                View: [Perm.SettingsManage], Add: [Perm.SettingsManage], Edit: [Perm.SettingsManage], Delete: [Perm.SettingsManage]),
+            new("settings.printers", "Printers", "/settings/printers", null,
+                View: [Perm.SettingsManage], Add: [Perm.SettingsManage], Edit: [Perm.SettingsManage], Delete: [Perm.SettingsManage]),
+            new("settings.system", "System settings", "/settings/system", null, View: [Perm.SettingsManage], Edit: [Perm.SettingsManage]),
+        ]),
+        new("admin", "Administration", null, "shield", Children:
+        [
+            new("admin.users", "Users", "/admin/users", null, View: [Perm.UserManage], Add: [Perm.UserManage], Edit: [Perm.UserManage]),
+            new("admin.roles", "Roles & access", "/admin/roles", null, View: [Perm.RoleManage], Add: [Perm.RoleManage], Edit: [Perm.RoleManage], Delete: [Perm.RoleManage]),
+            new("admin.staff", "Staff", "/admin/staff", null, View: [Perm.StaffManage], Add: [Perm.StaffManage], Edit: [Perm.StaffManage]),
+            new("admin.menus", "Navigation menu", "/admin/menus", null, View: [Perm.RoleManage], Add: [Perm.RoleManage], Edit: [Perm.RoleManage], Delete: [Perm.RoleManage]),
+            new("admin.audit", "Audit log", "/admin/audit", null, View: [Perm.AuditView]),
+        ]),
+    ];
+
+    private async Task SeedNavMenusAsync(CancellationToken ct)
+    {
+        if (await db.NavMenus.IgnoreQueryFilters().AnyAsync(ct)) return;
+        async Task AddAsync(MenuSeed[] seeds, int? parentId)
+        {
+            var order = 0;
+            foreach (var s in seeds)
+            {
+                var menu = new NavMenu
+                {
+                    ParentId = parentId, Key = s.Key, Title = s.Title, Route = s.Route, Icon = s.Icon, SortOrder = order += 10,
+                    ViewPermissions = [.. s.View ?? []], AddPermissions = [.. s.Add ?? []], EditPermissions = [.. s.Edit ?? []], DeletePermissions = [.. s.Delete ?? []],
+                };
+                db.NavMenus.Add(menu);
+                await db.SaveChangesAsync(ct);
+                if (s.Children is not null) await AddAsync(s.Children, menu.NavMenuId);
+            }
+        }
+        await AddAsync(DefaultMenu, null);
+        log.LogInformation("Created the default navigation menu.");
     }
 
     /// <summary>Sample data matching the mockups: tables, menu with recipes, stock, staff logins with PINs, a supplier and discounts.</summary>

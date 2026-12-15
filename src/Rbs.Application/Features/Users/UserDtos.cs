@@ -10,9 +10,13 @@ public sealed record UpdateUserRequest(string? Email, int RoleId, int? StaffId, 
 public sealed record ResetPasswordRequest(string TemporaryPassword);
 public sealed record SetPinRequest(string Pin);
 
-/// <summary>IsSuperAdmin: the built-in Admin role, which always has every permission and cannot be edited or deleted.</summary>
-public sealed record RoleDto(int RoleId, string Name, string? Description, IReadOnlyList<string> Permissions, int UserCount, bool IsSuperAdmin);
-public sealed record SaveRoleRequest(string Name, string? Description, IReadOnlyList<string> Permissions);
+/// <param name="IsSuperAdmin">The built-in Admin role, which always has every permission and cannot be edited or deleted.</param>
+/// <param name="AllOutlets">Global access: users of this role may work on every outlet (the outlet.switch permission).</param>
+public sealed record RoleDto(int RoleId, string Name, string? Description, IReadOnlyList<string> Permissions, int UserCount, bool IsSuperAdmin,
+    bool AllOutlets);
+
+/// <param name="AllOutlets">true/false grants or removes access to every outlet; null leaves it as the Permissions list says.</param>
+public sealed record SaveRoleRequest(string Name, string? Description, IReadOnlyList<string> Permissions, bool? AllOutlets = null);
 /// <summary>Group: the module part of the code ("bill" for "bill.void"), for grouping checkboxes in the role editor.</summary>
 public sealed record PermissionDto(string Code, string? Description, string Group);
 

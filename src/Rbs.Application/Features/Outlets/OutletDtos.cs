@@ -26,9 +26,14 @@ public sealed record TaxDto(int TaxId, string Name, decimal Rate, bool IsInclusi
 public sealed record SaveTaxRequest(string Name, decimal Rate, bool IsInclusive, DateOnly EffectiveFrom, DateOnly? EffectiveTo, bool IsActive);
 
 public sealed record DiscountDto(int DiscountId, int? OutletId, string Name, string? Code, DiscountType DiscountType, decimal Value,
-    decimal MinBillAmount, decimal? MaxDiscountAmount, DateTime ValidFrom, DateTime? ValidTo, bool RequiresApproval, bool IsActive);
+    decimal MinBillAmount, decimal? MaxDiscountAmount, DateTime ValidFrom, DateTime? ValidTo, bool RequiresApproval, bool IsActive,
+    DiscountAppliesTo AppliesTo, IReadOnlyList<int> MenuItemIds, IReadOnlyList<int> CategoryIds);
+
+/// <param name="AppliesTo">Bill (default): the whole bill. Items: only lines of the listed menu items or categories.</param>
+/// <param name="CategoryIds">Item discounts: categories covered, with their sub-categories.</param>
 public sealed record SaveDiscountRequest(string Name, string? Code, DiscountType DiscountType, decimal Value, decimal MinBillAmount,
-    decimal? MaxDiscountAmount, DateTime ValidFrom, DateTime? ValidTo, bool RequiresApproval, bool IsActive, bool AllOutlets);
+    decimal? MaxDiscountAmount, DateTime ValidFrom, DateTime? ValidTo, bool RequiresApproval, bool IsActive, bool AllOutlets,
+    DiscountAppliesTo AppliesTo = DiscountAppliesTo.Bill, IReadOnlyList<int>? MenuItemIds = null, IReadOnlyList<int>? CategoryIds = null);
 
 public sealed class SaveOutletSettingsRequestValidator : AbstractValidator<SaveOutletSettingsRequest>
 {
@@ -103,5 +108,10 @@ public sealed class SaveDiscountRequestValidator : AbstractValidator<SaveDiscoun
         RuleFor(x => x.MinBillAmount).GreaterThanOrEqualTo(0);
         RuleFor(x => x.MaxDiscountAmount).GreaterThan(0).When(x => x.MaxDiscountAmount.HasValue);
         RuleFor(x => x.ValidTo).GreaterThan(x => x.ValidFrom).When(x => x.ValidTo.HasValue);
+        RuleFor(x => x.AppliesTo).IsInEnum();
+        RuleFor(x => x).Must(x => (x.MenuItemIds?.Count ?? 0) + (x.CategoryIds?.Count ?? 0) > 0)
+            .When(x => x.AppliesTo == DiscountAppliesTo.Items).WithName("menuItemIds").WithMessage("Choose the menu items or categories this discount covers.");
+        RuleFor(x => x.AllOutlets).Equal(false).When(x => x.AppliesTo == DiscountAppliesTo.Items)
+            .WithMessage("Item discounts name this outlet's menu items, so they cannot apply to all outlets.");
     }
 }
