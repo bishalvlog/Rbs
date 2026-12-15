@@ -30,6 +30,7 @@ public static class Perm
     public const string ReportView = "report.view";
     public const string SettingsManage = "settings.manage";
     public const string UserManage = "user.manage";
+    public const string RoleManage = "role.manage";
     public const string AuditView = "audit.view";
     public const string OutletSwitch = "outlet.switch";
 
@@ -64,7 +65,8 @@ public static class Perm
         [PurchaseManage] = "Suppliers, purchase orders and receiving",
         [ReportView] = "View dashboard and reports",
         [SettingsManage] = "Outlet settings, taxes, discounts, tables, printers",
-        [UserManage] = "Users, roles and permissions",
+        [UserManage] = "Create and edit user logins",
+        [RoleManage] = "Create, edit and delete roles and their permissions",
         [AuditView] = "View the audit log",
         [OutletSwitch] = "Work on any outlet",
     };

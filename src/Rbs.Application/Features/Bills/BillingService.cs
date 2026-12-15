@@ -111,9 +111,11 @@ public sealed class BillingService(
         var bills = new List<Bill>();
 
         await using var tx = await db.Database.BeginTransactionAsync(ct);
+        // one round trip for all invoice numbers of a split, not one per bill
+        var no = await sequences.NextBlockAsync(order.OutletId, SequenceKeys.Invoice, fy, groups.Count, ct) - 1;
         foreach (var lines in groups)
         {
-            var no = await sequences.NextAsync(order.OutletId, SequenceKeys.Invoice, fy, ct);
+            no++;
             var bill = new Bill
             {
                 OutletId = order.OutletId, OrderId = orderId, ShiftId = shift.ShiftId, CustomerId = order.CustomerId, CashierUserId = current.UserId,

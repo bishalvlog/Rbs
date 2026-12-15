@@ -45,6 +45,10 @@ public sealed class UserService(
         var user = await FindAsync(id, ct);
         await EnsureRoleAndStaffAsync(r.RoleId, r.StaffId, id, ct);
         if (id == current.UserId && !r.IsActive) throw new DomainException("You cannot deactivate your own account.");
+        var losesAdmin = user.IsActive && await IsSuperAdminRoleAsync(user.RoleId, ct)
+                         && (!r.IsActive || !await IsSuperAdminRoleAsync(r.RoleId, ct));
+        if (losesAdmin && !await db.Users.AnyAsync(u => u.UserId != id && u.IsActive && u.Role!.IsSuperAdmin, ct))
+            throw new DomainException("This is the last active admin. Give another user the Admin role first.");
         var wasActive = user.IsActive;
         user.Email = r.Email;
         user.RoleId = r.RoleId;
@@ -85,12 +89,24 @@ public sealed class UserService(
         await db.SaveChangesAsync(ct);
     }
 
-    private async Task<User> FindAsync(int id, CancellationToken ct) =>
-        await db.Users.FirstOrDefaultAsync(u => u.UserId == id && u.OutletId == current.OutletId, ct) ?? throw new NotFoundException("User", id);
+    /// <summary>A user of this outlet the caller may manage: only admins may touch an admin's login (password, PIN, role).</summary>
+    private async Task<User> FindAsync(int id, CancellationToken ct)
+    {
+        var user = await db.Users.FirstOrDefaultAsync(u => u.UserId == id && u.OutletId == current.OutletId, ct) ?? throw new NotFoundException("User", id);
+        if (user.UserId != current.UserId && await IsSuperAdminRoleAsync(user.RoleId, ct) && !await permissions.IsSuperAdminAsync(ct))
+            throw new ForbiddenException("Only an admin can change an admin's login.");
+        return user;
+    }
+
+    private Task<bool> IsSuperAdminRoleAsync(int roleId, CancellationToken ct) => db.Roles.AnyAsync(r => r.RoleId == roleId && r.IsSuperAdmin, ct);
 
     private async Task EnsureRoleAndStaffAsync(int roleId, int? staffId, int? userId, CancellationToken ct)
     {
-        if (!await db.Roles.AnyAsync(r => r.RoleId == roleId, ct)) throw new DomainException("Role not found.");
+        var role = await db.Roles.AsNoTracking().Include(r => r.RolePermissions).ThenInclude(rp => rp.Permission)
+                       .FirstOrDefaultAsync(r => r.RoleId == roleId, ct) ?? throw new DomainException("Role not found.");
+        // giving someone a role is granting its permissions
+        if (role.IsSuperAdmin && !await permissions.IsSuperAdminAsync(ct)) throw new ForbiddenException("Only an admin can give the Admin role.");
+        await DemandCanGrantAsync(role.RolePermissions.Select(rp => rp.Permission!.Code), ct);
         if (staffId is null) return;
         if (!await db.Staff.AnyAsync(s => s.StaffId == staffId && s.OutletId == current.OutletId, ct))
             throw new DomainException("Staff member not found.");
@@ -99,20 +115,36 @@ public sealed class UserService(
     }
 
     // ---- Roles and permissions ----
+    // Roles are data: they can be created, edited and deleted at runtime. The Admin role (IsSuperAdmin) always holds every
+    // permission and is fixed. Nobody except an admin can hand out a permission they do not hold themselves.
 
-    public async Task<IReadOnlyList<RoleDto>> RolesAsync(CancellationToken ct) =>
-        await db.Roles.AsNoTracking().OrderBy(r => r.Name)
-            .Select(r => new RoleDto(r.RoleId, r.Name, r.Description,
-                r.RolePermissions.Select(rp => rp.Permission!.Code).OrderBy(c => c).ToList(),
-                db.Users.Count(u => u.RoleId == r.RoleId)))
+    public async Task<IReadOnlyList<RoleDto>> RolesAsync(CancellationToken ct)
+    {
+        var roles = await db.Roles.AsNoTracking().OrderByDescending(r => r.IsSuperAdmin).ThenBy(r => r.Name)
+            .Select(r => new
+            {
+                r.RoleId, r.Name, r.Description, r.IsSuperAdmin,
+                Permissions = r.RolePermissions.Select(rp => rp.Permission!.Code).ToList(),
+                Users = db.Users.Count(u => u.RoleId == r.RoleId),
+            })
             .ToListAsync(ct);
+        return roles.Select(r => new RoleDto(r.RoleId, r.Name, r.Description,
+            (r.IsSuperAdmin ? Perm.All : r.Permissions).Order().ToList(), r.Users, r.IsSuperAdmin)).ToList();
+    }
+
+    public async Task<RoleDto> RoleAsync(int id, CancellationToken ct) =>
+        (await RolesAsync(ct)).FirstOrDefault(r => r.RoleId == id) ?? throw new NotFoundException("Role", id);
 
     public async Task<IReadOnlyList<PermissionDto>> PermissionsAsync(CancellationToken ct) =>
-        await db.Permissions.AsNoTracking().OrderBy(p => p.Code).Select(p => new PermissionDto(p.Code, p.Description)).ToListAsync(ct);
+        (await db.Permissions.AsNoTracking().OrderBy(p => p.Code).Select(p => new { p.Code, p.Description }).ToListAsync(ct))
+        .Select(p => new PermissionDto(p.Code, p.Description, p.Code.Split('.')[0])) // grouped in memory: a tiny, fixed list
+        .ToList();
 
     public async Task<RoleDto> SaveRoleAsync(int? id, SaveRoleRequest r, CancellationToken ct)
     {
-        if (await db.Roles.AnyAsync(x => x.Name == r.Name && x.RoleId != id, ct)) throw new ConflictException($"Role '{r.Name}' already exists.");
+        var name = r.Name.Trim();
+        if (await db.Roles.AnyAsync(x => x.Name == name && x.RoleId != id, ct)) throw new ConflictException($"Role '{name}' already exists.");
+        var requested = r.Permissions.Distinct().ToList();
         Role role;
         if (id is null)
         {
@@ -121,21 +153,47 @@ public sealed class UserService(
         }
         else
         {
-            role = await db.Roles.Include(x => x.RolePermissions).FirstOrDefaultAsync(x => x.RoleId == id, ct) ?? throw new NotFoundException("Role", id);
-            if (role.Name == "Admin" && !r.Permissions.Contains(Perm.UserManage))
-                throw new DomainException("The Admin role must keep user.manage, or nobody could manage users.");
+            role = await db.Roles.Include(x => x.RolePermissions).ThenInclude(rp => rp.Permission)
+                       .FirstOrDefaultAsync(x => x.RoleId == id, ct) ?? throw new NotFoundException("Role", id);
+            if (role.IsSuperAdmin) throw new DomainException("The Admin role always has every permission and cannot be changed.");
+            await DemandCanGrantAsync(role.RolePermissions.Select(rp => rp.Permission!.Code), ct); // no editing a stronger role
         }
-        role.Name = r.Name.Trim();
+        await DemandCanGrantAsync(requested, ct);
+        role.Name = name;
         role.Description = r.Description;
-        var wanted = await db.Permissions.Where(p => r.Permissions.Contains(p.Code)).ToListAsync(ct);
+        var wanted = await db.Permissions.Where(p => requested.Contains(p.Code)).ToListAsync(ct);
         var old = role.RolePermissions.Select(rp => rp.PermissionId).ToHashSet();
         role.RolePermissions.RemoveAll(rp => wanted.All(w => w.PermissionId != rp.PermissionId));
         foreach (var p in wanted.Where(p => !old.Contains(p.PermissionId)))
             role.RolePermissions.Add(new RolePermission { PermissionId = p.PermissionId });
-        Audit.Write(db, current, clock, "UpdatePermissions", nameof(Role), id ?? 0, newValues: r.Permissions);
+        Audit.Write(db, current, clock, "UpdatePermissions", nameof(Role), id ?? 0, newValues: requested);
         await db.SaveChangesAsync(ct);
         permissions.Invalidate(role.RoleId);
-        return (await RolesAsync(ct)).First(x => x.RoleId == role.RoleId);
+        return await RoleAsync(role.RoleId, ct);
+    }
+
+    /// <summary>Soft-deletes a role nobody uses any more; the Admin role cannot be deleted.</summary>
+    public async Task DeleteRoleAsync(int id, CancellationToken ct)
+    {
+        var role = await db.Roles.Include(x => x.RolePermissions).ThenInclude(rp => rp.Permission)
+                       .FirstOrDefaultAsync(x => x.RoleId == id, ct) ?? throw new NotFoundException("Role", id);
+        if (role.IsSuperAdmin) throw new DomainException("The Admin role cannot be deleted.");
+        await DemandCanGrantAsync(role.RolePermissions.Select(rp => rp.Permission!.Code), ct);
+        var users = await db.Users.CountAsync(u => u.RoleId == id, ct);
+        if (users > 0) throw new ConflictException($"{users} user(s) still have the role '{role.Name}'. Move them to another role first.");
+        db.Roles.Remove(role);
+        await db.SaveChangesAsync(ct);
+        permissions.Invalidate(id);
+    }
+
+    /// <summary>Admins may grant anything; everyone else only permissions they hold themselves (no privilege escalation).</summary>
+    private async Task DemandCanGrantAsync(IEnumerable<string> codes, CancellationToken ct)
+    {
+        if (await permissions.IsSuperAdminAsync(ct)) return;
+        var mine = await permissions.ForUserAsync(current.UserId, ct);
+        var beyond = codes.Where(c => !mine.Contains(c)).Order().ToList();
+        if (beyond.Count > 0)
+            throw new ForbiddenException($"You cannot grant permissions you do not have: {string.Join(", ", beyond)}.");
     }
 
     // ---- Staff (FR-STF-01) ----

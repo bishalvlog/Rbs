@@ -26,6 +26,8 @@ public sealed class ProblemDetailsHandler(IProblemDetailsService problems, ILogg
             LockedException e => new ProblemDetails { Status = 423, Title = "Locked", Detail = e.Message, Extensions = { ["lockoutEnd"] = e.LockoutEnd } },
             DomainException e => new ProblemDetails { Status = 422, Title = "Cannot do that", Detail = e.Message, Extensions = { ["code"] = e.Code } },
             BadHttpRequestException e => new ProblemDetails { Status = 400, Title = "Bad request", Detail = e.Message },
+            Rbs.Infrastructure.Tenancy.TenantNotResolvedException e => new ProblemDetails { Status = 400, Title = "Client required", Detail = e.Message },
+            Rbs.Infrastructure.Tenancy.TenantUnavailableException e => new ProblemDetails { Status = 503, Title = "Client unavailable", Detail = e.Message },
             OperationCanceledException when http.RequestAborted.IsCancellationRequested => new ProblemDetails { Status = 499, Title = "Request cancelled" },
             _ => new ProblemDetails { Status = 500, Title = "Something went wrong", Detail = "The error was logged. Quote the correlation id to support." },
         };

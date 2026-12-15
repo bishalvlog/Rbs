@@ -1,3 +1,5 @@
+using System.Linq.Expressions;
+using System.Runtime.CompilerServices;
 using Microsoft.EntityFrameworkCore;
 using Rbs.Application.Abstractions;
 using Rbs.Application.Billing;
@@ -110,11 +112,9 @@ public sealed class PaymentService(
         {
             var costs = await db.InventoryItems.AsNoTracking().Where(i => usage.Keys.Contains(i.InventoryItemId))
                 .ToDictionaryAsync(i => i.InventoryItemId, i => i.AverageCost, ct);
+            await ApplyStockDeltasAsync(usage.Where(u => costs.ContainsKey(u.Key)).ToDictionary(u => u.Key, u => -u.Value), ct);
             foreach (var (inventoryItemId, qty) in usage.Where(u => costs.ContainsKey(u.Key)))
             {
-                // atomic update inside the settlement transaction: no lost updates between two cashiers
-                await db.InventoryItems.Where(i => i.InventoryItemId == inventoryItemId)
-                    .ExecuteUpdateAsync(set => set.SetProperty(i => i.CurrentStock, i => i.CurrentStock - qty), ct);
                 db.StockTransactions.Add(new StockTransaction
                 {
                     InventoryItemId = inventoryItemId, TxnType = StockTxnType.Sale, Quantity = -qty, UnitCost = costs[inventoryItemId],
@@ -240,15 +240,39 @@ public sealed class PaymentService(
         return await billing.GetAsync(billId, ct);
     }
 
+    /// <summary>
+    /// Adds each delta to its item's stock in ONE atomic UPDATE (a CASE on the item id) instead of one statement per
+    /// ingredient, so two cashiers never lose each other's updates. Bulk updates skip SaveChanges, so the concurrency token
+    /// is renewed here, or a stale stock edit could overwrite this change.
+    /// </summary>
+    private async Task ApplyStockDeltasAsync(IReadOnlyDictionary<int, decimal> deltas, CancellationToken ct)
+    {
+        if (deltas.Count == 0) return;
+        var ids = deltas.Keys.ToList();
+        var item = Expression.Parameter(typeof(InventoryItem), "i");
+        var itemId = Expression.Property(item, nameof(InventoryItem.InventoryItemId));
+        Expression delta = Expression.Constant(0m);
+        foreach (var (id, qty) in deltas)
+            delta = Expression.Condition(Expression.Equal(itemId, Parameter(id)), Parameter(qty), delta);
+        var newStock = Expression.Lambda<Func<InventoryItem, decimal>>(
+            Expression.Add(Expression.Property(item, nameof(InventoryItem.CurrentStock)), delta), item);
+        var version = Guid.NewGuid().ToByteArray();
+        await db.InventoryItems.Where(i => ids.Contains(i.InventoryItemId))
+            .ExecuteUpdateAsync(set => set.SetProperty(i => i.CurrentStock, newStock).SetProperty(i => i.RowVersion, version), ct);
+    }
+
+    // a field read on a constant object is sent as a SQL parameter (like a captured variable), not inlined as a literal
+    private static MemberExpression Parameter<T>(T value) =>
+        Expression.Field(Expression.Constant(new StrongBox<T>(value)), nameof(StrongBox<T>.Value));
+
     private async Task ReverseSettlementAsync(Bill bill, CancellationToken ct)
     {
         var now = clock.UtcNow;
         var sales = await db.StockTransactions.Where(s => s.ReferenceType == nameof(Bill) && s.ReferenceId == bill.BillId && s.TxnType == StockTxnType.Sale).ToListAsync(ct);
+        // sale quantities are negative: putting them back adds -Quantity
+        await ApplyStockDeltasAsync(sales.GroupBy(s => s.InventoryItemId).ToDictionary(g => g.Key, g => -g.Sum(s => s.Quantity)), ct);
         foreach (var s in sales)
         {
-            var back = -s.Quantity; // sale quantities are negative
-            await db.InventoryItems.Where(i => i.InventoryItemId == s.InventoryItemId)
-                .ExecuteUpdateAsync(set => set.SetProperty(i => i.CurrentStock, i => i.CurrentStock + back), ct);
             db.StockTransactions.Add(new StockTransaction
             {
                 InventoryItemId = s.InventoryItemId, TxnType = StockTxnType.Return, Quantity = -s.Quantity, UnitCost = s.UnitCost,

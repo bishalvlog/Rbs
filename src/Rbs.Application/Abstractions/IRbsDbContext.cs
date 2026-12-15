@@ -46,6 +46,9 @@ public interface IRbsDbContext
     DbSet<PurchaseOrder> PurchaseOrders { get; }
     DbSet<PurchaseOrderItem> PurchaseOrderItems { get; }
 
+    /// <summary>Any entity set; used by the generic CRUD services.</summary>
+    DbSet<TEntity> Set<TEntity>() where TEntity : class;
+
     DatabaseFacade Database { get; }
 
     Microsoft.EntityFrameworkCore.ChangeTracking.ChangeTracker ChangeTracker { get; }

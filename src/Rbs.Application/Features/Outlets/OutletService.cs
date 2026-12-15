@@ -9,9 +9,9 @@ using Rbs.Domain.Services;
 namespace Rbs.Application.Features.Outlets;
 
 /// <summary>Outlet settings, kitchen stations, printers, taxes and discount schemes (FR-ADM-01, gap I8).</summary>
-public sealed class OutletService(IRbsDbContext db, ICurrentUser current, IClock clock, IMemoryCache cache)
+public sealed class OutletService(IRbsDbContext db, ICurrentUser current, IClock clock, IMemoryCache cache, ITenantContext tenant)
 {
-    private static string Key(int outletId) => $"outlet-settings:{outletId}";
+    private string Key(int outletId) => $"{tenant.TenantCode}:outlet-settings:{outletId}";
 
     /// <summary>Cached outlet settings (NFR-PERF-04); refreshed whenever they are saved.</summary>
     public async Task<OutletSettingsDto> GetSettingsAsync(int outletId, CancellationToken ct = default)
@@ -63,72 +63,7 @@ public sealed class OutletService(IRbsDbContext db, ICurrentUser current, IClock
         return await GetSettingsAsync(outlet.OutletId, ct);
     }
 
-    // ---- Kitchen stations ----
-    public async Task<IReadOnlyList<KitchenStationDto>> StationsAsync(CancellationToken ct) =>
-        await db.KitchenStations.AsNoTracking().Where(s => s.OutletId == current.OutletId).OrderBy(s => s.Name)
-            .Select(s => new KitchenStationDto(s.KitchenStationId, s.Code, s.Name, s.IsActive)).ToListAsync(ct);
-
-    public async Task<KitchenStationDto> SaveStationAsync(int? id, SaveKitchenStationRequest r, CancellationToken ct)
-    {
-        var code = r.Code.Trim();
-        if (await db.KitchenStations.AnyAsync(s => s.OutletId == current.OutletId && s.Code == code && s.KitchenStationId != id, ct))
-            throw new ConflictException($"Station code '{code}' already exists.");
-        var st = id is null
-            ? db.KitchenStations.Add(new KitchenStation { OutletId = current.OutletId }).Entity
-            : await db.KitchenStations.FirstOrDefaultAsync(s => s.KitchenStationId == id && s.OutletId == current.OutletId, ct) ?? throw new NotFoundException("Kitchen station", id);
-        st.Code = code;
-        st.Name = r.Name.Trim();
-        st.IsActive = r.IsActive;
-        await db.SaveChangesAsync(ct);
-        return new KitchenStationDto(st.KitchenStationId, st.Code, st.Name, st.IsActive);
-    }
-
-    // ---- Printers ----
-    public async Task<IReadOnlyList<PrinterDto>> PrintersAsync(CancellationToken ct) =>
-        await db.Printers.AsNoTracking().Where(p => p.OutletId == current.OutletId).OrderBy(p => p.Name)
-            .Select(p => new PrinterDto(p.PrinterId, p.Name, p.Address, p.KitchenStationId, p.KitchenStation != null ? p.KitchenStation.Name : null, p.PaperWidthMm, p.IsActive))
-            .ToListAsync(ct);
-
-    public async Task<PrinterDto> SavePrinterAsync(int? id, SavePrinterRequest r, CancellationToken ct)
-    {
-        if (r.KitchenStationId.HasValue && !await db.KitchenStations.AnyAsync(s => s.KitchenStationId == r.KitchenStationId && s.OutletId == current.OutletId, ct))
-            throw new DomainException("Kitchen station not found.");
-        var p = id is null
-            ? db.Printers.Add(new Printer { OutletId = current.OutletId }).Entity
-            : await db.Printers.FirstOrDefaultAsync(x => x.PrinterId == id && x.OutletId == current.OutletId, ct) ?? throw new NotFoundException("Printer", id);
-        p.Name = r.Name.Trim();
-        p.Address = r.Address;
-        p.KitchenStationId = r.KitchenStationId;
-        p.PaperWidthMm = r.PaperWidthMm;
-        p.IsActive = r.IsActive;
-        await db.SaveChangesAsync(ct);
-        return (await PrintersAsync(ct)).First(x => x.PrinterId == p.PrinterId);
-    }
-
-    public async Task DeletePrinterAsync(int id, CancellationToken ct)
-    {
-        var p = await db.Printers.FirstOrDefaultAsync(x => x.PrinterId == id && x.OutletId == current.OutletId, ct) ?? throw new NotFoundException("Printer", id);
-        p.IsDeleted = true;
-        await db.SaveChangesAsync(ct);
-    }
-
-    // ---- Taxes (shared across outlets, gap I9) ----
-    public async Task<IReadOnlyList<TaxDto>> TaxesAsync(CancellationToken ct) =>
-        await db.Taxes.AsNoTracking().OrderBy(t => t.Name)
-            .Select(t => new TaxDto(t.TaxId, t.Name, t.Rate, t.IsInclusive, t.EffectiveFrom, t.EffectiveTo, t.IsActive)).ToListAsync(ct);
-
-    public async Task<TaxDto> SaveTaxAsync(int? id, SaveTaxRequest r, CancellationToken ct)
-    {
-        var t = id is null ? db.Taxes.Add(new Tax()).Entity : await db.Taxes.FindAsync([id], ct) ?? throw new NotFoundException("Tax", id);
-        t.Name = r.Name.Trim();
-        t.Rate = r.Rate;
-        t.IsInclusive = r.IsInclusive;
-        t.EffectiveFrom = r.EffectiveFrom;
-        t.EffectiveTo = r.EffectiveTo;
-        t.IsActive = r.IsActive;
-        await db.SaveChangesAsync(ct);
-        return new TaxDto(t.TaxId, t.Name, t.Rate, t.IsInclusive, t.EffectiveFrom, t.EffectiveTo, t.IsActive);
-    }
+    // Kitchen stations, printers and taxes: generic CRUD in KitchenStationService, PrinterService and TaxService.
 
     // ---- Discount schemes (OutletId NULL = all outlets, gap I9) ----
     public async Task<IReadOnlyList<DiscountDto>> DiscountsAsync(bool activeOnly, CancellationToken ct)

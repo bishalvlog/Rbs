@@ -5,14 +5,6 @@ using Rbs.Application.Features.Auth;
 
 namespace Rbs.Api.Controllers;
 
-[ApiController]
-[Authorize]
-[Produces("application/json")]
-public abstract class ApiController : ControllerBase
-{
-    public const string Base = "api/v1/";
-}
-
 /// <summary>Login, refresh (httpOnly cookie), logout, current user, PIN login and manager override.</summary>
 [Route(Base + "auth")]
 public sealed class AuthController(AuthService auth, IConfiguration config) : ApiController

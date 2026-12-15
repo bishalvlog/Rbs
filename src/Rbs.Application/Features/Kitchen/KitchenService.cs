@@ -39,6 +39,11 @@ public sealed class KitchenService(IRbsDbContext db, ICurrentUser current, ICloc
     public async Task<KotDto> GetAsync(int id, CancellationToken ct) =>
         Map(await Query().FirstOrDefaultAsync(k => k.KotId == id && k.OutletId == current.OutletId, ct) ?? throw new NotFoundException("KOT", id));
 
+    /// <summary>Several KOTs in one load (in id order), instead of one GetAsync per KOT.</summary>
+    public async Task<IReadOnlyList<KotDto>> GetManyAsync(IReadOnlyCollection<int> ids, CancellationToken ct) =>
+        (await Query().Where(k => ids.Contains(k.KotId) && k.OutletId == current.OutletId).OrderBy(k => k.KotId).ToListAsync(ct))
+        .Select(Map).ToList();
+
     /// <summary>Board for a station: KOTs from the last 24 hours that are not yet served (or the statuses asked for).</summary>
     public async Task<IReadOnlyList<KotDto>> BoardAsync(string? station, KotStatus[]? statuses, CancellationToken ct)
     {

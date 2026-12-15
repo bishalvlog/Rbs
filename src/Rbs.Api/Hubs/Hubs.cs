@@ -6,11 +6,14 @@ using Rbs.Infrastructure.Security;
 
 namespace Rbs.Api.Hubs;
 
+/// <summary>Group names carry the tenant: outlet ids repeat across tenant databases.</summary>
 public static class HubGroups
 {
-    public static string Outlet(int outletId) => $"outlet:{outletId}";
-    public static string Kitchen(int outletId) => $"outlet:{outletId}:kitchen";
-    public static string Station(int outletId, string station) => $"outlet:{outletId}:station:{station}";
+    public static string Outlet(string tenant, int outletId) => $"{tenant}:outlet:{outletId}";
+    public static string Kitchen(string tenant, int outletId) => $"{tenant}:outlet:{outletId}:kitchen";
+    public static string Station(string tenant, int outletId, string station) => $"{tenant}:outlet:{outletId}:station:{station}";
+
+    public static string Tenant(HubCallerContext ctx) => ctx.User!.FindFirst(RbsClaims.Tenant)!.Value;
 
     /// <summary>Outlet of the connection: the token's outlet, or ?outletId= for users with outlet.switch.</summary>
     public static async Task<int> ResolveOutletAsync(HubCallerContext ctx)
@@ -29,10 +32,11 @@ public sealed class KitchenHub : Hub
 {
     public override async Task OnConnectedAsync()
     {
+        var tenant = HubGroups.Tenant(Context);
         var outletId = await HubGroups.ResolveOutletAsync(Context);
         var station = Context.GetHttpContext()?.Request.Query["station"].ToString();
         await Groups.AddToGroupAsync(Context.ConnectionId,
-            string.IsNullOrWhiteSpace(station) ? HubGroups.Kitchen(outletId) : HubGroups.Station(outletId, station));
+            string.IsNullOrWhiteSpace(station) ? HubGroups.Kitchen(tenant, outletId) : HubGroups.Station(tenant, outletId, station));
         await base.OnConnectedAsync();
     }
 }
@@ -43,34 +47,36 @@ public sealed class TablesHub : Hub
 {
     public override async Task OnConnectedAsync()
     {
-        await Groups.AddToGroupAsync(Context.ConnectionId, HubGroups.Outlet(await HubGroups.ResolveOutletAsync(Context)));
+        await Groups.AddToGroupAsync(Context.ConnectionId, HubGroups.Outlet(HubGroups.Tenant(Context), await HubGroups.ResolveOutletAsync(Context)));
         await base.OnConnectedAsync();
     }
 }
 
-public sealed class SignalRNotifier(IHubContext<KitchenHub> kitchen, IHubContext<TablesHub> tables) : IRealtimeNotifier
+public sealed class SignalRNotifier(IHubContext<KitchenHub> kitchen, IHubContext<TablesHub> tables, ITenantContext tenant) : IRealtimeNotifier
 {
+    private string Outlet(int outletId) => HubGroups.Outlet(tenant.TenantCode, outletId);
+
     private Task Kitchen(int outletId, string station, string evt, object payload) =>
-        kitchen.Clients.Groups(HubGroups.Station(outletId, station), HubGroups.Kitchen(outletId)).SendAsync(evt, payload);
+        kitchen.Clients.Groups(HubGroups.Station(tenant.TenantCode, outletId, station), HubGroups.Kitchen(tenant.TenantCode, outletId)).SendAsync(evt, payload);
 
     public Task KotCreated(int outletId, string stationCode, object kot) => Kitchen(outletId, stationCode, "KotCreated", kot);
 
     public async Task KotStatusChanged(int outletId, string stationCode, object kot)
     {
         await Kitchen(outletId, stationCode, "KotStatusChanged", kot);
-        await tables.Clients.Group(HubGroups.Outlet(outletId)).SendAsync("KotStatusChanged", kot);
+        await tables.Clients.Group(Outlet(outletId)).SendAsync("KotStatusChanged", kot);
     }
 
     public async Task KotCancelled(int outletId, string stationCode, object kot)
     {
         await Kitchen(outletId, stationCode, "KotCancelled", kot);
-        await tables.Clients.Group(HubGroups.Outlet(outletId)).SendAsync("KotCancelled", kot);
+        await tables.Clients.Group(Outlet(outletId)).SendAsync("KotCancelled", kot);
     }
 
-    public Task TableStatusChanged(int outletId, object table) => tables.Clients.Group(HubGroups.Outlet(outletId)).SendAsync("TableStatusChanged", table);
+    public Task TableStatusChanged(int outletId, object table) => tables.Clients.Group(Outlet(outletId)).SendAsync("TableStatusChanged", table);
 
     public Task MenuItemAvailabilityChanged(int outletId, object payload) =>
-        tables.Clients.Group(HubGroups.Outlet(outletId)).SendAsync("MenuItemAvailabilityChanged", payload);
+        tables.Clients.Group(Outlet(outletId)).SendAsync("MenuItemAvailabilityChanged", payload);
 
-    public Task LowStock(int outletId, object payload) => tables.Clients.Group(HubGroups.Outlet(outletId)).SendAsync("LowStock", payload);
+    public Task LowStock(int outletId, object payload) => tables.Clients.Group(Outlet(outletId)).SendAsync("LowStock", payload);
 }

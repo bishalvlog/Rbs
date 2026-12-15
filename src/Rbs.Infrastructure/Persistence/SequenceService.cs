@@ -1,17 +1,17 @@
 using Microsoft.EntityFrameworkCore;
 using Rbs.Application.Abstractions;
+using Rbs.Infrastructure.Persistence.Providers;
 
 namespace Rbs.Infrastructure.Persistence;
 
-/// <summary>
-/// Gap-free numbers (gap C2): the counter row is locked (ON CONFLICT DO UPDATE on PostgreSQL, UPDLOCK/HOLDLOCK on SQL Server)
-/// and incremented inside the caller's transaction, so a rolled-back bill also rolls back its number and two cashiers can
-/// never get the same one.
-/// </summary>
 public sealed class SequenceService(RbsDbContext db) : ISequenceService
 {
-    public async Task<int> NextAsync(int outletId, string sequenceKey, string period, CancellationToken ct)
+    public Task<int> NextAsync(int outletId, string sequenceKey, string period, CancellationToken ct) =>
+        NextBlockAsync(outletId, sequenceKey, period, 1, ct);
+
+    public async Task<int> NextBlockAsync(int outletId, string sequenceKey, string period, int count, CancellationToken ct)
     {
+        ArgumentOutOfRangeException.ThrowIfLessThan(count, 1);
         if (db.Database.CurrentTransaction is null)
             throw new InvalidOperationException("Document numbers must be taken inside the transaction that saves the document.");
         var query = DatabaseProviders.Of(db) == DatabaseProvider.SqlServer
@@ -20,18 +20,18 @@ public sealed class SequenceService(RbsDbContext db) : ISequenceService
                                WHERE OutletId = {outletId} AND SequenceKey = {sequenceKey} AND Period = {period})
                     INSERT INTO DocumentSequences (OutletId, SequenceKey, Period, LastNo) VALUES ({outletId}, {sequenceKey}, {period}, 0);
                 UPDATE DocumentSequences WITH (UPDLOCK, HOLDLOCK)
-                   SET LastNo = LastNo + 1
+                   SET LastNo = LastNo + {count}
                 OUTPUT inserted.LastNo AS [Value]
                  WHERE OutletId = {outletId} AND SequenceKey = {sequenceKey} AND Period = {period};
                 """)
             : db.Database.SqlQuery<int>($"""
                 INSERT INTO "DocumentSequences" ("OutletId", "SequenceKey", "Period", "LastNo")
-                VALUES ({outletId}, {sequenceKey}, {period}, 1)
+                VALUES ({outletId}, {sequenceKey}, {period}, {count})
                 ON CONFLICT ("OutletId", "SequenceKey", "Period")
-                DO UPDATE SET "LastNo" = "DocumentSequences"."LastNo" + 1
+                DO UPDATE SET "LastNo" = "DocumentSequences"."LastNo" + {count}
                 RETURNING "LastNo" AS "Value"
                 """);
-        var result = await query.ToListAsync(ct);
-        return result.Single();
+        var last = (await query.ToListAsync(ct)).Single();
+        return last - count + 1;
     }
 }

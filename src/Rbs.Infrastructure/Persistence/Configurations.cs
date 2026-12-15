@@ -45,7 +45,8 @@ internal sealed class RoleCfg : IEntityTypeConfiguration<Role>
     public void Configure(EntityTypeBuilder<Role> e)
     {
         e.Property(x => x.Name).HasMaxLength(50);
-        e.HasIndex(x => x.Name).IsUnique();
+        // deleted roles are soft-deleted, so their names can be reused
+        e.HasIndex(x => x.Name).IsUnique().HasFilter(Cfg.NotDeleted);
     }
 }
 

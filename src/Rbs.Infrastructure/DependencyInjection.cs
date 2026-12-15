@@ -4,10 +4,12 @@ using Microsoft.Extensions.DependencyInjection;
 using Rbs.Application.Abstractions;
 using Rbs.Infrastructure.Messaging;
 using Rbs.Infrastructure.Persistence;
+using Rbs.Infrastructure.Persistence.Providers;
 using Rbs.Infrastructure.Printing;
 using Rbs.Infrastructure.Rendering;
 using Rbs.Infrastructure.Security;
 using Rbs.Infrastructure.Services;
+using Rbs.Infrastructure.Tenancy;
 
 namespace Rbs.Infrastructure;
 
@@ -15,20 +17,32 @@ public static class DependencyInjection
 {
     public static IServiceCollection AddInfrastructure(this IServiceCollection services, IConfiguration config)
     {
-        var cs = config.GetConnectionString("Rbs") ?? throw new InvalidOperationException("ConnectionStrings:Rbs is missing.");
-        var provider = DatabaseProviders.FromConfig(config);
         // DateTime columns are zone-less (UTC by convention), like datetime2: map them to "timestamp without time zone"
         AppContext.SetSwitch("Npgsql.EnableLegacyTimestampBehavior", true);
+
+        // database per tenant: the scope's TenantContext picks the database and its engine
+        services.Configure<TenancyOptions>(config.GetSection(TenancyOptions.Section));
+        services.AddSingleton<TenantStore>();
+        services.AddScoped<TenantContext>();
+        services.AddScoped<ITenantContext>(sp => sp.GetRequiredService<TenantContext>());
+        services.AddSingleton<TenantInitializer>();
+        // the app opens the catalog with CatalogDbContext.Create; these registrations let "dotnet ef" find the catalog contexts
+        var catalog = config.GetConnectionString("Catalog") ?? "";
+        services.AddDbContext<PostgreSqlCatalogDbContext>(o => o.UseNpgsql(catalog, sql => sql.MigrationsAssembly(DatabaseProviders.MigrationsAssembly)));
+        services.AddDbContext<SqlServerCatalogDbContext>(o => o.UseSqlServer(catalog, sql => sql.MigrationsAssembly(DatabaseProviders.MigrationsAssembly)));
+
         services.AddScoped<AuditInterceptor>();
-        void Common(IServiceProvider sp, DbContextOptionsBuilder o) => o
+        static string TenantDb(IServiceProvider sp) => sp.GetRequiredService<TenantContext>().Tenant.ConnectionString;
+        static void Common(IServiceProvider sp, DbContextOptionsBuilder o) => o
             .ConfigureWarnings(w => w.Ignore(Microsoft.EntityFrameworkCore.Diagnostics.CoreEventId.PossibleIncorrectRequiredNavigationWithQueryFilterInteractionWarning))
             .AddInterceptors(sp.GetRequiredService<AuditInterceptor>());
-        if (provider == DatabaseProvider.SqlServer)
-            services.AddDbContext<RbsDbContext, SqlServerRbsDbContext>((sp, o) =>
-                Common(sp, o.UseSqlServer(cs, sql => sql.MigrationsAssembly(DatabaseProviders.MigrationsAssembly))));
-        else
-            services.AddDbContext<RbsDbContext, PostgreSqlRbsDbContext>((sp, o) =>
-                Common(sp, o.UseNpgsql(cs, sql => sql.MigrationsAssembly(DatabaseProviders.MigrationsAssembly))));
+        services.AddDbContext<PostgreSqlRbsDbContext>((sp, o) =>
+            Common(sp, o.UseNpgsql(TenantDb(sp), sql => sql.MigrationsAssembly(DatabaseProviders.MigrationsAssembly))));
+        services.AddDbContext<SqlServerRbsDbContext>((sp, o) =>
+            Common(sp, o.UseSqlServer(TenantDb(sp), sql => sql.MigrationsAssembly(DatabaseProviders.MigrationsAssembly))));
+        services.AddScoped<RbsDbContext>(sp => sp.GetRequiredService<TenantContext>().Tenant.Provider == DatabaseProvider.SqlServer
+            ? sp.GetRequiredService<SqlServerRbsDbContext>()
+            : sp.GetRequiredService<PostgreSqlRbsDbContext>());
         services.AddScoped<IRbsDbContext>(sp => sp.GetRequiredService<RbsDbContext>());
         services.AddScoped<ISequenceService, SequenceService>();
         services.AddScoped<DbInitializer>();
@@ -37,7 +51,7 @@ public static class DependencyInjection
         services.AddSingleton<IClock, SystemClock>();
         services.Configure<JwtOptions>(config.GetSection(JwtOptions.Section));
         services.AddSingleton<IPasswordService, PasswordService>();
-        services.AddSingleton<ITokenService, TokenService>();
+        services.AddScoped<ITokenService, TokenService>();
 
         services.AddSingleton<IDocumentRenderer, DocumentRenderer>();
         services.Configure<SmtpOptions>(config.GetSection(SmtpOptions.Section));
@@ -46,7 +60,7 @@ public static class DependencyInjection
         services.AddHttpClient<ISmsSender, HttpSmsSender>();
 
         services.AddSingleton<KotPrintQueue>();
-        services.AddSingleton<IKotPrintQueue>(sp => sp.GetRequiredService<KotPrintQueue>());
+        services.AddScoped<IKotPrintQueue, TenantKotPrintQueue>();
         services.AddHostedService(sp => sp.GetRequiredService<KotPrintQueue>());
         services.AddHostedService<NoShowService>();
         return services;

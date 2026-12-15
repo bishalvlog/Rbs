@@ -74,27 +74,7 @@ public sealed class ReceiveGoodsRequestValidator : AbstractValidator<ReceiveGood
 /// <summary>Suppliers, purchase orders and receiving goods (FR-INV-05).</summary>
 public sealed class PurchasingService(IRbsDbContext db, ICurrentUser current, IClock clock, ISequenceService sequences, OutletService outlets)
 {
-    public async Task<IReadOnlyList<SupplierDto>> SuppliersAsync(CancellationToken ct) =>
-        await db.Suppliers.AsNoTracking().Where(s => s.OutletId == null || s.OutletId == current.OutletId).OrderBy(s => s.Name)
-            .Select(s => new SupplierDto(s.SupplierId, s.Name, s.ContactPerson, s.Phone, s.Email, s.PanVatNo, s.Address, s.IsActive, s.OutletId == null))
-            .ToListAsync(ct);
-
-    public async Task<SupplierDto> SaveSupplierAsync(int? id, SaveSupplierRequest r, CancellationToken ct)
-    {
-        var s = id is null ? db.Suppliers.Add(new Supplier()).Entity
-            : await db.Suppliers.FirstOrDefaultAsync(x => x.SupplierId == id && (x.OutletId == null || x.OutletId == current.OutletId), ct)
-              ?? throw new NotFoundException("Supplier", id);
-        s.OutletId = r.AllOutlets ? null : current.OutletId;
-        s.Name = r.Name.Trim();
-        s.ContactPerson = r.ContactPerson;
-        s.Phone = r.Phone;
-        s.Email = r.Email;
-        s.PanVatNo = r.PanVatNo;
-        s.Address = r.Address;
-        s.IsActive = r.IsActive;
-        await db.SaveChangesAsync(ct);
-        return (await SuppliersAsync(ct)).First(x => x.SupplierId == s.SupplierId);
-    }
+    // Suppliers: generic CRUD in SupplierService.
 
     private IQueryable<PurchaseOrder> Query() => db.PurchaseOrders.AsNoTracking().Include(p => p.Supplier)
         .Include(p => p.Items).ThenInclude(i => i.InventoryItem).Where(p => p.OutletId == current.OutletId);

@@ -5,8 +5,6 @@ using Rbs.Application.Common;
 
 namespace Rbs.Api.Infrastructure;
 
-/// <summary>Requires a permission code on an endpoint (FR-AUTH-03). Usage: [HasPermission(Perm.BillVoid)].</summary>
-/// <summary>Requires a permission; several codes joined by <see cref="AnyOf"/> allow any one of them.</summary>
 public sealed class HasPermissionAttribute(string permission) : AuthorizeAttribute(PermissionPolicyProvider.Prefix + permission)
 {
     public const char AnyOf = '|';

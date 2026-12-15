@@ -29,6 +29,9 @@ public interface IClock
 public interface ISequenceService
 {
     Task<int> NextAsync(int outletId, string sequenceKey, string period, CancellationToken ct);
+
+    /// <summary>Reserves <paramref name="count"/> consecutive numbers in one round trip and returns the first of them.</summary>
+    Task<int> NextBlockAsync(int outletId, string sequenceKey, string period, int count, CancellationToken ct);
 }
 
 public interface IPasswordService

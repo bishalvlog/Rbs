@@ -8,9 +8,9 @@ using Rbs.Domain.Entities;
 namespace Rbs.Application.Features.Menu;
 
 /// <summary>Menu categories, items, availability and recipes (FR-MNU-01..04). The menu is cached per outlet (NFR-PERF-04).</summary>
-public sealed class MenuService(IRbsDbContext db, ICurrentUser current, IMemoryCache cache, IRealtimeNotifier notifier)
+public sealed class MenuService(IRbsDbContext db, ICurrentUser current, IMemoryCache cache, IRealtimeNotifier notifier, ITenantContext tenant)
 {
-    private static string Key(int outletId) => $"menu:{outletId}";
+    private string Key(int outletId) => $"{tenant.TenantCode}:menu:{outletId}";
 
     public async Task<IReadOnlyList<MenuCategoryDto>> CategoriesAsync(CancellationToken ct)
     {

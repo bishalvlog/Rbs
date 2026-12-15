@@ -8,18 +8,20 @@ namespace Rbs.Application.Common;
 /// Permission checks for the current request (FR-AUTH-03, NFR-SEC-03). A missing permission that a manager
 /// can grant (FR-AUTH-05) is satisfied by a valid one-action X-Override-Token, which is consumed here.
 /// </summary>
-public sealed class PermissionService(IRbsDbContext db, ICurrentUser user, IClock clock, IMemoryCache cache, ITokenService tokens)
+public sealed class PermissionService(IRbsDbContext db, ICurrentUser user, IClock clock, IMemoryCache cache, ITokenService tokens, ITenantContext tenant)
 {
     private readonly HashSet<string> _overridden = [];
 
-    public static string CacheKey(int roleId) => $"role-perms:{roleId}";
+    // role ids repeat across tenant databases, so the shared cache is keyed by tenant too
+    private string CacheKey(int roleId) => $"{tenant.TenantCode}:role-perms:{roleId}";
 
     public async Task<IReadOnlySet<string>> ForRoleAsync(int roleId, CancellationToken ct = default)
     {
         if (cache.TryGetValue(CacheKey(roleId), out IReadOnlySet<string>? cached) && cached is not null) return cached;
-        var codes = await db.RolePermissions.Where(rp => rp.RoleId == roleId)
-            .Select(rp => rp.Permission!.Code).ToListAsync(ct);
-        var set = codes.ToHashSet();
+        // the Admin role is not limited to its stored list: it always has every permission, including ones added later
+        var set = await db.Roles.AnyAsync(r => r.RoleId == roleId && r.IsSuperAdmin, ct)
+            ? Perm.All.ToHashSet()
+            : (await db.RolePermissions.Where(rp => rp.RoleId == roleId).Select(rp => rp.Permission!.Code).ToListAsync(ct)).ToHashSet();
         cache.Set(CacheKey(roleId), (IReadOnlySet<string>)set, TimeSpan.FromMinutes(10));
         return set;
     }
@@ -34,6 +36,9 @@ public sealed class PermissionService(IRbsDbContext db, ICurrentUser user, ICloc
 
     public async Task<bool> HasAsync(string permission, CancellationToken ct = default) =>
         user.IsAuthenticated && (await ForUserAsync(user.UserId, ct)).Contains(permission);
+
+    public async Task<bool> IsSuperAdminAsync(CancellationToken ct = default) =>
+        user.IsAuthenticated && await db.Users.AnyAsync(u => u.UserId == user.UserId && u.IsActive && u.Role!.IsSuperAdmin, ct);
 
     /// <summary>Passes if the user has the permission or presents a valid manager override; otherwise throws 403.</summary>
     public async Task DemandAsync(string permission, CancellationToken ct = default)

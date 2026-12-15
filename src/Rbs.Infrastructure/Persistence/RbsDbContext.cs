@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore.Metadata;
 using Rbs.Application.Abstractions;
 using Rbs.Domain.Common;
 using Rbs.Domain.Entities;
+using Rbs.Infrastructure.Persistence.Providers;
 
 namespace Rbs.Infrastructure.Persistence;
 
@@ -61,10 +62,14 @@ public class RbsDbContext(DbContextOptions options) : DbContext(options), IRbsDb
         builder.Properties<decimal?>().HavePrecision(18, 2);
         builder.Properties<DateTime>().HaveColumnType(Provider == DatabaseProvider.SqlServer ? "datetime2" : "timestamp without time zone");
         builder.Properties<string>().HaveMaxLength(200);
+        // SQL Server compares text case-insensitively by default and the app relies on it (logins, unique names, searches);
+        // citext gives PostgreSQL the same behaviour. Lengths stay enforced by the request validators.
+        if (Provider == DatabaseProvider.PostgreSql) builder.Properties<string>().HaveColumnType("citext");
     }
 
     protected override void OnModelCreating(ModelBuilder b)
     {
+        if (Provider == DatabaseProvider.PostgreSql) b.HasPostgresExtension("citext");
         b.ApplyConfigurationsFromAssembly(typeof(RbsDbContext).Assembly);
 
         foreach (var entity in b.Model.GetEntityTypes())

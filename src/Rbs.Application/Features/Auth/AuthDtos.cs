@@ -10,7 +10,8 @@ public sealed record AuthResult(LoginResponse Response, string RefreshToken, Dat
 public sealed record OutletRef(int OutletId, string Name);
 public sealed record MeDto(
     int UserId, string Username, string DisplayName, string Role, int OutletId, string OutletName,
-    IReadOnlyList<string> Permissions, bool MustChangePassword, bool HasPin, IReadOnlyList<OutletRef> Outlets);
+    IReadOnlyList<string> Permissions, bool MustChangePassword, bool HasPin, IReadOnlyList<OutletRef> Outlets,
+    string Tenant, IReadOnlyList<string> Features);
 
 public sealed record VerifyPinRequest(int ApproverUserId, string Pin, string Permission);
 public sealed record OverrideTokenDto(string Token, DateTime ExpiresAt, string ApproverName);

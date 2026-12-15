@@ -25,6 +25,7 @@ public static class RbsClaims
 {
     public const string Outlet = "outlet";
     public const string Role = "role";
+    public const string Tenant = "tenant";
 }
 
 /// <summary>PBKDF2 hashing from ASP.NET Core Identity for passwords and PINs (NFR-SEC-02).</summary>
@@ -38,7 +39,7 @@ public sealed class PasswordService : IPasswordService
         _hasher.VerifyHashedPassword(user, hash, secret) is PasswordVerificationResult.Success or PasswordVerificationResult.SuccessRehashNeeded;
 }
 
-public sealed class TokenService(IOptions<JwtOptions> options, IClock clock) : ITokenService
+public sealed class TokenService(IOptions<JwtOptions> options, IClock clock, ITenantContext tenant) : ITokenService
 {
     private readonly JwtOptions _o = options.Value;
 
@@ -55,6 +56,7 @@ public sealed class TokenService(IOptions<JwtOptions> options, IClock clock) : I
             new(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString("N")),
             new(RbsClaims.Outlet, user.OutletId.ToString()),
             new(RbsClaims.Role, user.RoleId.ToString()),
+            new(RbsClaims.Tenant, tenant.TenantCode),
         };
         var creds = new SigningCredentials(new SymmetricSecurityKey(Encoding.UTF8.GetBytes(_o.Key)), SecurityAlgorithms.HmacSha256);
         var token = new JwtSecurityToken(_o.Issuer, _o.Audience, claims, now, expires, creds);

@@ -5,49 +5,63 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Rbs.Application.Abstractions;
+using Rbs.Application.Common;
 using Rbs.Application.Features.Kitchen;
 using Rbs.Infrastructure.Persistence;
 using Rbs.Infrastructure.Rendering;
+using Rbs.Infrastructure.Tenancy;
 
 namespace Rbs.Infrastructure.Printing;
+
+/// <summary>The request-scoped face of the queue: tags each job with the current tenant, if the tenant prints KOTs.</summary>
+public sealed class TenantKotPrintQueue(KotPrintQueue queue, ITenantContext tenant) : IKotPrintQueue
+{
+    public void Enqueue(int kotId)
+    {
+        if (tenant.HasFeature(TenantFeatures.KotPrinting)) queue.Enqueue(tenant.TenantCode, kotId);
+    }
+}
 
 /// <summary>
 /// Sends KOTs to the station's network ESC/POS printer (port 9100). Jobs are retried with back-off, so a printer or
 /// network blip does not lose a ticket (NFR-AVL-03). Stations without a printer rely on the kitchen display.
 /// </summary>
-public sealed class KotPrintQueue(IServiceScopeFactory scopes, ILogger<KotPrintQueue> log) : BackgroundService, IKotPrintQueue
+public sealed class KotPrintQueue(IServiceScopeFactory scopes, TenantStore tenants, TenantInitializer initializer, ILogger<KotPrintQueue> log) : BackgroundService
 {
     private static readonly TimeSpan[] Backoff = [TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(15), TimeSpan.FromSeconds(30), TimeSpan.FromMinutes(1)];
-    private readonly Channel<(int KotId, int Attempt)> _jobs = Channel.CreateUnbounded<(int, int)>();
+    private readonly Channel<(string Tenant, int KotId, int Attempt)> _jobs = Channel.CreateUnbounded<(string, int, int)>();
 
-    public void Enqueue(int kotId) => _jobs.Writer.TryWrite((kotId, 0));
+    public void Enqueue(string tenantCode, int kotId) => _jobs.Writer.TryWrite((tenantCode, kotId, 0));
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        await foreach (var (kotId, attempt) in _jobs.Reader.ReadAllAsync(stoppingToken))
+        await foreach (var (tenantCode, kotId, attempt) in _jobs.Reader.ReadAllAsync(stoppingToken))
         {
             try
             {
-                await PrintAsync(kotId, stoppingToken);
+                await PrintAsync(tenantCode, kotId, stoppingToken);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 if (attempt < Backoff.Length)
                 {
-                    log.LogWarning(ex, "KOT {KotId} print failed, retry {Attempt}", kotId, attempt + 1);
-                    _ = Task.Delay(Backoff[attempt], stoppingToken).ContinueWith(_ => _jobs.Writer.TryWrite((kotId, attempt + 1)), TaskScheduler.Default);
+                    log.LogWarning(ex, "KOT {KotId} of tenant {Tenant} print failed, retry {Attempt}", kotId, tenantCode, attempt + 1);
+                    _ = Task.Delay(Backoff[attempt], stoppingToken).ContinueWith(_ => _jobs.Writer.TryWrite((tenantCode, kotId, attempt + 1)), TaskScheduler.Default);
                 }
                 else
                 {
-                    log.LogError(ex, "KOT {KotId} could not be printed after {Attempts} attempts", kotId, attempt + 1);
+                    log.LogError(ex, "KOT {KotId} of tenant {Tenant} could not be printed after {Attempts} attempts", kotId, tenantCode, attempt + 1);
                 }
             }
         }
     }
 
-    private async Task PrintAsync(int kotId, CancellationToken ct)
+    private async Task PrintAsync(string tenantCode, int kotId, CancellationToken ct)
     {
-        using var scope = scopes.CreateScope();
+        var tenant = await tenants.FindAsync(tenantCode, ct);
+        if (tenant is not { IsActive: true }) return;
+        await initializer.EnsureInitializedAsync(tenant, ct);
+        await using var scope = scopes.CreateTenantScope(tenant);
         var db = scope.ServiceProvider.GetRequiredService<RbsDbContext>();
         var clock = scope.ServiceProvider.GetRequiredService<IClock>();
         var kot = await db.Kots.AsNoTracking().Include(k => k.KitchenStation).FirstOrDefaultAsync(k => k.KotId == kotId, ct);

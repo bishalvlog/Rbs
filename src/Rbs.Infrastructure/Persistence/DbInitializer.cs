@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
@@ -5,14 +6,26 @@ using Rbs.Application.Abstractions;
 using Rbs.Application.Common;
 using Rbs.Domain.Entities;
 using Rbs.Domain.Enums;
+using Rbs.Infrastructure.Tenancy;
 
 namespace Rbs.Infrastructure.Persistence;
 
-public sealed class DbInitializer(RbsDbContext db, IPasswordService passwords, IConfiguration config, ILogger<DbInitializer> log)
+public sealed class DbInitializer(
+    RbsDbContext db, IPasswordService passwords, IConfiguration config, TenantContext tenant, TenantStore tenants, ILogger<DbInitializer> log)
 {
+    /// <summary>Tenant setting that loads the demo restaurant into a client database (Multi mode; Single mode uses Seed:DemoData).</summary>
+    public const string DemoDataSetting = "seed.demoData";
+
+    private bool DemoData => tenants.IsMulti
+        ? string.Equals(tenant.Setting(DemoDataSetting), "true", StringComparison.OrdinalIgnoreCase)
+        : config.GetValue<bool>("Seed:DemoData");
+
+    public const string SuperAdminRole = "Admin";
+
+    /// <summary>Roles created on a database's first run. Admin needs no list: it always has every permission.</summary>
     public static readonly IReadOnlyDictionary<string, string[]> RolePermissions = new Dictionary<string, string[]>
     {
-        ["Admin"] = Perm.All.ToArray(),
+        [SuperAdminRole] = [],
         ["Manager"] =
         [
             Perm.TableView, Perm.ReservationManage, Perm.MenuView, Perm.MenuManage, Perm.OrderCreate, Perm.OrderVoid, Perm.KotUpdate,
@@ -31,31 +44,37 @@ public sealed class DbInitializer(RbsDbContext db, IPasswordService passwords, I
     {
         if (db.Database.IsRelational()) await db.Database.MigrateAsync(ct);
         await SeedReferenceDataAsync(ct);
-        if (config.GetValue<bool>("Seed:DemoData")) await SeedDemoDataAsync(ct);
+        if (DemoData) await SeedDemoDataAsync(ct);
     }
 
     private async Task SeedReferenceDataAsync(CancellationToken ct)
     {
         var existing = await db.Permissions.ToDictionaryAsync(p => p.Code, ct);
-        foreach (var (code, description) in Perm.Descriptions.Where(p => !existing.ContainsKey(p.Key)))
-            db.Permissions.Add(new Permission { Code = code, Description = description });
+        foreach (var (code, description) in Perm.Descriptions)
+        {
+            if (!existing.TryGetValue(code, out var permission)) db.Permissions.Add(new Permission { Code = code, Description = description });
+            else if (permission.Description != description) permission.Description = description; // the code owns the wording
+        }
         await db.SaveChangesAsync(ct);
         var perms = await db.Permissions.ToDictionaryAsync(p => p.Code, ct);
 
-        foreach (var (name, codes) in RolePermissions)
+        // Built-in roles are a starting point, created on the first run only: after that roles are managed at runtime, so a
+        // renamed or deleted role must not come back on restart.
+        if (!await db.Roles.IgnoreQueryFilters().AnyAsync(ct))
         {
-            var role = await db.Roles.Include(r => r.RolePermissions).FirstOrDefaultAsync(r => r.Name == name, ct);
-            if (role is null)
+            foreach (var (name, codes) in RolePermissions.Where(r => r.Key != SuperAdminRole))
             {
-                role = new Role { Name = name, Description = $"{name} (built-in)" };
+                var role = new Role { Name = name, Description = $"{name} (built-in)" };
                 foreach (var c in codes) role.RolePermissions.Add(new RolePermission { PermissionId = perms[c].PermissionId });
                 db.Roles.Add(role);
             }
-            else if (name == "Admin")
-            {
-                foreach (var c in codes.Where(c => role.RolePermissions.All(rp => rp.PermissionId != perms[c].PermissionId)))
-                    role.RolePermissions.Add(new RolePermission { PermissionId = perms[c].PermissionId });
-            }
+        }
+        // There is always exactly one Admin role, holding every permission (existing databases: the role named Admin).
+        if (!await db.Roles.AnyAsync(r => r.IsSuperAdmin, ct))
+        {
+            var admin = await db.Roles.FirstOrDefaultAsync(r => r.Name == SuperAdminRole, ct);
+            if (admin is null) db.Roles.Add(new Role { Name = SuperAdminRole, Description = "Full access to everything (built-in)", IsSuperAdmin = true });
+            else admin.IsSuperAdmin = true;
         }
         await db.SaveChangesAsync(ct);
 
@@ -63,7 +82,7 @@ public sealed class DbInitializer(RbsDbContext db, IPasswordService passwords, I
         {
             db.Outlets.Add(new Outlet
             {
-                Name = config["Seed:OutletName"] ?? "Main outlet", Address = "Kathmandu", PanVatNo = config["Seed:PanVatNo"] ?? "600000001",
+                Name = tenants.IsMulti ? tenant.TenantName : config["Seed:OutletName"] ?? "Main outlet", Address = "Kathmandu", PanVatNo = config["Seed:PanVatNo"] ?? "600000001",
                 Settings = new OutletSettings { ReceiptHeader = "Thank you for visiting", ReceiptFooter = "Prices include 10% service charge and 13% VAT." },
             });
             await db.SaveChangesAsync(ct);
@@ -75,15 +94,26 @@ public sealed class DbInitializer(RbsDbContext db, IPasswordService passwords, I
         }
         if (!await db.Users.IgnoreQueryFilters().AnyAsync(ct))
         {
-            var password = config["Seed:AdminPassword"];
-            if (string.IsNullOrWhiteSpace(password))
+            // Multi mode: every client gets its own one-time password, so knowing one client's never opens another's
+            string password;
+            if (tenants.IsMulti)
+                password = Convert.ToBase64String(RandomNumberGenerator.GetBytes(12)).Replace('/', 'x').Replace('+', 'y');
+            else if (string.IsNullOrWhiteSpace(password = config["Seed:AdminPassword"] ?? ""))
                 throw new InvalidOperationException("Set Seed:AdminPassword (environment variable Seed__AdminPassword) to create the first admin.");
             var outlet = await db.Outlets.OrderBy(o => o.OutletId).FirstAsync(ct);
-            var admin = new User { Username = "admin", OutletId = outlet.OutletId, RoleId = (await db.Roles.FirstAsync(r => r.Name == "Admin", ct)).RoleId, MustChangePassword = !config.GetValue<bool>("Seed:DemoData") };
+            var admin = new User
+            {
+                Username = "admin", OutletId = outlet.OutletId, RoleId = (await db.Roles.FirstAsync(r => r.IsSuperAdmin, ct)).RoleId,
+                MustChangePassword = tenants.IsMulti || !DemoData,
+            };
             admin.PasswordHash = passwords.Hash(admin, password);
             db.Users.Add(admin);
             await db.SaveChangesAsync(ct);
-            log.LogInformation("Created the first admin user 'admin'.");
+            if (tenants.IsMulti)
+                log.LogWarning("Created admin user 'admin' for tenant {Tenant} with one-time password {Password}. It must be changed at first sign-in.",
+                    tenant.TenantCode, password);
+            else
+                log.LogInformation("Created the first admin user 'admin'.");
         }
     }
 

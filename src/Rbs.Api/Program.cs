@@ -12,8 +12,8 @@ using Rbs.Api.Infrastructure;
 using Rbs.Application;
 using Rbs.Application.Abstractions;
 using Rbs.Infrastructure;
-using Rbs.Infrastructure.Persistence;
 using Rbs.Infrastructure.Security;
+using Rbs.Infrastructure.Tenancy;
 using Serilog;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -30,7 +30,7 @@ builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<CurrentUser>();
 builder.Services.AddScoped<ICurrentUser>(sp => sp.GetRequiredService<CurrentUser>());
 builder.Services.AddScoped<IRealtimeNotifier, SignalRNotifier>();
-builder.Services.AddSingleton<IBillLinkService, BillLinkService>();
+builder.Services.AddScoped<IBillLinkService, BillLinkService>();
 builder.Services.AddDataProtection();
 
 // Authentication: 15-minute JWT access tokens (FR-AUTH-01); SignalR passes the token in the query string.
@@ -90,7 +90,7 @@ var origins = builder.Configuration.GetSection("Cors:Origins").Get<string[]>() ?
 builder.Services.AddCors(o => o.AddDefaultPolicy(p => p.WithOrigins(origins).AllowAnyHeader().AllowAnyMethod().AllowCredentials()
     .WithExposedHeaders(CorrelationIdMiddleware.Header, "Content-Disposition")));
 
-builder.Services.AddHealthChecks().AddDbContextCheck<RbsDbContext>("database", tags: ["ready"]);
+builder.Services.AddHealthChecks().AddCheck<DatabaseHealthCheck>("database", tags: ["ready"]);
 
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(o =>
@@ -135,6 +135,7 @@ if (app.Configuration.GetValue("Swagger:Enabled", app.Environment.IsDevelopment(
 app.UseCors();
 app.UseRateLimiter();
 app.UseAuthentication();
+app.UseMiddleware<TenantMiddleware>();
 app.UseMiddleware<OutletMiddleware>();
 app.UseAuthorization();
 
@@ -145,10 +146,7 @@ app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => fa
 app.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = c => c.Tags.Contains("ready") });
 
 if (app.Configuration.GetValue("Database:MigrateOnStartup", true))
-{
-    using var scope = app.Services.CreateScope();
-    await scope.ServiceProvider.GetRequiredService<DbInitializer>().InitializeAsync();
-}
+    await app.Services.GetRequiredService<TenantInitializer>().InitializeAsync();
 
 app.Run();
 

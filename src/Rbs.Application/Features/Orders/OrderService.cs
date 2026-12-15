@@ -182,9 +182,12 @@ public sealed class OrderService(
         var kots = new List<Kot>();
         await using (var tx = await db.Database.BeginTransactionAsync(ct))
         {
-            foreach (var group in pending.GroupBy(i => i.MenuItem!.KitchenStationId))
+            var stations = pending.GroupBy(i => i.MenuItem!.KitchenStationId).ToList();
+            // one round trip for the KOT numbers of all stations, not one per station
+            var no = await sequences.NextBlockAsync(current.OutletId, SequenceKeys.Kot, today.ToString("yyyyMMdd"), stations.Count, ct) - 1;
+            foreach (var group in stations)
             {
-                var no = await sequences.NextAsync(current.OutletId, SequenceKeys.Kot, today.ToString("yyyyMMdd"), ct);
+                no++;
                 var kot = new Kot
                 {
                     OrderId = id, OutletId = current.OutletId, KotNo = no.ToString(), BusinessDate = today, KitchenStationId = group.Key,
@@ -202,11 +205,11 @@ public sealed class OrderService(
             await SaveAsync(ct);
             await tx.CommitAsync(ct);
         }
-        foreach (var kot in kots)
+        // one load for all new KOTs, not one per station
+        foreach (var dto in await kitchen.GetManyAsync(kots.Select(k => k.KotId).ToList(), ct))
         {
-            var dto = await kitchen.GetAsync(kot.KotId, ct);
             await notifier.KotCreated(current.OutletId, dto.StationCode, dto);
-            printQueue.Enqueue(kot.KotId);
+            printQueue.Enqueue(dto.KotId);
         }
         return await GetAsync(id, ct);
     }

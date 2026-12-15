@@ -9,7 +9,7 @@ namespace Rbs.Application.Features.Auth;
 /// <summary>Login, refresh-token rotation, PIN login and manager PIN override (FR-AUTH-01, 04, 05, 06; gaps I1, I3).</summary>
 public sealed class AuthService(
     IRbsDbContext db, ICurrentUser current, IClock clock, IPasswordService passwords,
-    ITokenService tokens, PermissionService permissions)
+    ITokenService tokens, PermissionService permissions, ITenantContext tenant)
 {
     public const int MaxFailedAttempts = 5;
     public static readonly TimeSpan LockoutDuration = TimeSpan.FromMinutes(15);
@@ -151,7 +151,8 @@ public sealed class AuthService(
             : await db.Outlets.AsNoTracking().Where(o => o.OutletId == user.OutletId).Select(o => new OutletRef(o.OutletId, o.Name)).ToListAsync(ct);
         var outletName = outlets.FirstOrDefault(o => o.OutletId == current.OutletId)?.Name ?? "";
         return new MeDto(user.UserId, user.Username, user.DisplayName, user.Role!.Name, current.OutletId, outletName,
-            perms.OrderBy(p => p).ToList(), user.MustChangePassword, user.PinHash is not null, outlets);
+            perms.OrderBy(p => p).ToList(), user.MustChangePassword, user.PinHash is not null, outlets,
+            tenant.TenantCode, tenant.Features);
     }
 
     /// <summary>Checks a manager PIN and issues a 60-second, one-action override token (FR-AUTH-05).</summary>

@@ -10,9 +10,11 @@ public sealed record UpdateUserRequest(string? Email, int RoleId, int? StaffId, 
 public sealed record ResetPasswordRequest(string TemporaryPassword);
 public sealed record SetPinRequest(string Pin);
 
-public sealed record RoleDto(int RoleId, string Name, string? Description, IReadOnlyList<string> Permissions, int UserCount);
+/// <summary>IsSuperAdmin: the built-in Admin role, which always has every permission and cannot be edited or deleted.</summary>
+public sealed record RoleDto(int RoleId, string Name, string? Description, IReadOnlyList<string> Permissions, int UserCount, bool IsSuperAdmin);
 public sealed record SaveRoleRequest(string Name, string? Description, IReadOnlyList<string> Permissions);
-public sealed record PermissionDto(string Code, string? Description);
+/// <summary>Group: the module part of the code ("bill" for "bill.void"), for grouping checkboxes in the role editor.</summary>
+public sealed record PermissionDto(string Code, string? Description, string Group);
 
 public sealed record StaffDto(int StaffId, string FullName, string? Designation, string? Phone, DateOnly? JoinDate, bool IsActive, int? UserId, string? Username);
 public sealed record SaveStaffRequest(string FullName, string? Designation, string? Phone, DateOnly? JoinDate, bool IsActive);

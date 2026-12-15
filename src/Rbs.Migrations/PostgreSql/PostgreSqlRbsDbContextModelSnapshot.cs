@@ -4,7 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
-using Rbs.Infrastructure.Persistence;
+using Rbs.Infrastructure.Persistence.Providers;
 
 #nullable disable
 
@@ -20,6 +20,7 @@ namespace Rbs.Migrations.PostgreSql
                 .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
+            NpgsqlModelBuilderExtensions.HasPostgresExtension(modelBuilder, "citext");
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
             modelBuilder.Entity("Rbs.Domain.Entities.AuditLog", b =>
@@ -34,7 +35,7 @@ namespace Rbs.Migrations.PostgreSql
                         .IsRequired()
                         .HasMaxLength(50)
                         .IsUnicode(false)
-                        .HasColumnType("character varying(50)");
+                        .HasColumnType("citext");
 
                     b.Property<int?>("ApprovedByUserId")
                         .HasColumnType("integer");
@@ -42,26 +43,26 @@ namespace Rbs.Migrations.PostgreSql
                     b.Property<string>("EntityId")
                         .HasMaxLength(50)
                         .IsUnicode(false)
-                        .HasColumnType("character varying(50)");
+                        .HasColumnType("citext");
 
                     b.Property<string>("EntityName")
                         .IsRequired()
                         .HasMaxLength(100)
                         .IsUnicode(false)
-                        .HasColumnType("character varying(100)");
+                        .HasColumnType("citext");
 
                     b.Property<string>("IpAddress")
                         .HasMaxLength(45)
                         .IsUnicode(false)
-                        .HasColumnType("character varying(45)");
+                        .HasColumnType("citext");
 
                     b.Property<string>("NewValues")
                         .HasMaxLength(-1)
-                        .HasColumnType("text");
+                        .HasColumnType("citext");
 
                     b.Property<string>("OldValues")
                         .HasMaxLength(-1)
-                        .HasColumnType("text");
+                        .HasColumnType("citext");
 
                     b.Property<int?>("OutletId")
                         .HasColumnType("integer");
@@ -103,12 +104,12 @@ namespace Rbs.Migrations.PostgreSql
 
                     b.Property<string>("BuyerName")
                         .HasMaxLength(150)
-                        .HasColumnType("character varying(150)");
+                        .HasColumnType("citext");
 
                     b.Property<string>("BuyerPan")
                         .HasMaxLength(20)
                         .IsUnicode(false)
-                        .HasColumnType("character varying(20)");
+                        .HasColumnType("citext");
 
                     b.Property<int>("CashierUserId")
                         .HasColumnType("integer");
@@ -137,7 +138,7 @@ namespace Rbs.Migrations.PostgreSql
                         .IsRequired()
                         .HasMaxLength(9)
                         .IsUnicode(false)
-                        .HasColumnType("character varying(9)");
+                        .HasColumnType("citext");
 
                     b.Property<decimal>("GrandTotal")
                         .HasPrecision(18, 2)
@@ -147,7 +148,7 @@ namespace Rbs.Migrations.PostgreSql
                         .IsRequired()
                         .HasMaxLength(30)
                         .IsUnicode(false)
-                        .HasColumnType("character varying(30)");
+                        .HasColumnType("citext");
 
                     b.Property<bool>("IsDeleted")
                         .HasColumnType("boolean");
@@ -208,7 +209,7 @@ namespace Rbs.Migrations.PostgreSql
 
                     b.Property<string>("VoidReason")
                         .HasMaxLength(200)
-                        .HasColumnType("character varying(200)");
+                        .HasColumnType("citext");
 
                     b.Property<DateTime?>("VoidedAt")
                         .HasColumnType("timestamp without time zone");
@@ -337,13 +338,13 @@ namespace Rbs.Migrations.PostgreSql
                         .IsRequired()
                         .HasMaxLength(30)
                         .IsUnicode(false)
-                        .HasColumnType("character varying(30)");
+                        .HasColumnType("citext");
 
                     b.Property<string>("FiscalYear")
                         .IsRequired()
                         .HasMaxLength(9)
                         .IsUnicode(false)
-                        .HasColumnType("character varying(9)");
+                        .HasColumnType("citext");
 
                     b.Property<bool>("IsDeleted")
                         .HasColumnType("boolean");
@@ -357,7 +358,7 @@ namespace Rbs.Migrations.PostgreSql
                     b.Property<string>("Reason")
                         .IsRequired()
                         .HasMaxLength(200)
-                        .HasColumnType("character varying(200)");
+                        .HasColumnType("citext");
 
                     b.Property<decimal>("TaxableAmount")
                         .HasPrecision(18, 2)
@@ -428,7 +429,7 @@ namespace Rbs.Migrations.PostgreSql
 
                     b.Property<string>("Address")
                         .HasMaxLength(250)
-                        .HasColumnType("character varying(250)");
+                        .HasColumnType("citext");
 
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp without time zone");
@@ -441,12 +442,12 @@ namespace Rbs.Migrations.PostgreSql
 
                     b.Property<string>("Email")
                         .HasMaxLength(150)
-                        .HasColumnType("character varying(150)");
+                        .HasColumnType("citext");
 
                     b.Property<string>("FullName")
                         .IsRequired()
                         .HasMaxLength(150)
-                        .HasColumnType("character varying(150)");
+                        .HasColumnType("citext");
 
                     b.Property<bool>("IsDeleted")
                         .HasColumnType("boolean");
@@ -457,13 +458,13 @@ namespace Rbs.Migrations.PostgreSql
                     b.Property<string>("PanNo")
                         .HasMaxLength(20)
                         .IsUnicode(false)
-                        .HasColumnType("character varying(20)");
+                        .HasColumnType("citext");
 
                     b.Property<string>("Phone")
                         .IsRequired()
                         .HasMaxLength(20)
                         .IsUnicode(false)
-                        .HasColumnType("character varying(20)");
+                        .HasColumnType("citext");
 
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("timestamp without time zone");
@@ -492,7 +493,7 @@ namespace Rbs.Migrations.PostgreSql
                     b.Property<string>("Area")
                         .IsRequired()
                         .HasMaxLength(50)
-                        .HasColumnType("character varying(50)");
+                        .HasColumnType("citext");
 
                     b.Property<byte>("Capacity")
                         .HasColumnType("smallint");
@@ -522,7 +523,7 @@ namespace Rbs.Migrations.PostgreSql
                         .IsRequired()
                         .HasMaxLength(10)
                         .IsUnicode(false)
-                        .HasColumnType("character varying(10)");
+                        .HasColumnType("citext");
 
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("timestamp without time zone");
@@ -550,7 +551,7 @@ namespace Rbs.Migrations.PostgreSql
                     b.Property<string>("Code")
                         .HasMaxLength(30)
                         .IsUnicode(false)
-                        .HasColumnType("character varying(30)");
+                        .HasColumnType("citext");
 
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp without time zone");
@@ -578,7 +579,7 @@ namespace Rbs.Migrations.PostgreSql
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(100)
-                        .HasColumnType("character varying(100)");
+                        .HasColumnType("citext");
 
                     b.Property<int?>("OutletId")
                         .HasColumnType("integer");
@@ -621,12 +622,12 @@ namespace Rbs.Migrations.PostgreSql
                     b.Property<string>("SequenceKey")
                         .HasMaxLength(10)
                         .IsUnicode(false)
-                        .HasColumnType("character varying(10)");
+                        .HasColumnType("citext");
 
                     b.Property<string>("Period")
                         .HasMaxLength(10)
                         .IsUnicode(false)
-                        .HasColumnType("character varying(10)");
+                        .HasColumnType("citext");
 
                     b.Property<int>("LastNo")
                         .HasColumnType("integer");
@@ -664,7 +665,7 @@ namespace Rbs.Migrations.PostgreSql
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(150)
-                        .HasColumnType("character varying(150)");
+                        .HasColumnType("citext");
 
                     b.Property<int>("OutletId")
                         .HasColumnType("integer");
@@ -683,7 +684,7 @@ namespace Rbs.Migrations.PostgreSql
                         .IsRequired()
                         .HasMaxLength(10)
                         .IsUnicode(false)
-                        .HasColumnType("character varying(10)");
+                        .HasColumnType("citext");
 
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("timestamp without time zone");
@@ -712,7 +713,7 @@ namespace Rbs.Migrations.PostgreSql
                         .IsRequired()
                         .HasMaxLength(30)
                         .IsUnicode(false)
-                        .HasColumnType("character varying(30)");
+                        .HasColumnType("citext");
 
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp without time zone");
@@ -729,7 +730,7 @@ namespace Rbs.Migrations.PostgreSql
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(50)
-                        .HasColumnType("character varying(50)");
+                        .HasColumnType("citext");
 
                     b.Property<int>("OutletId")
                         .HasColumnType("integer");
@@ -782,7 +783,7 @@ namespace Rbs.Migrations.PostgreSql
                         .IsRequired()
                         .HasMaxLength(20)
                         .IsUnicode(false)
-                        .HasColumnType("character varying(20)");
+                        .HasColumnType("citext");
 
                     b.Property<int>("OrderId")
                         .HasColumnType("integer");
@@ -844,7 +845,7 @@ namespace Rbs.Migrations.PostgreSql
                     b.Property<string>("Reason")
                         .IsRequired()
                         .HasMaxLength(200)
-                        .HasColumnType("character varying(200)");
+                        .HasColumnType("citext");
 
                     b.HasKey("LoyaltyTransactionId");
 
@@ -878,7 +879,7 @@ namespace Rbs.Migrations.PostgreSql
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(100)
-                        .HasColumnType("character varying(100)");
+                        .HasColumnType("citext");
 
                     b.Property<int>("OutletId")
                         .HasColumnType("integer");
@@ -919,7 +920,7 @@ namespace Rbs.Migrations.PostgreSql
                         .IsRequired()
                         .HasMaxLength(20)
                         .IsUnicode(false)
-                        .HasColumnType("character varying(20)");
+                        .HasColumnType("citext");
 
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp without time zone");
@@ -929,11 +930,11 @@ namespace Rbs.Migrations.PostgreSql
 
                     b.Property<string>("Description")
                         .HasMaxLength(500)
-                        .HasColumnType("character varying(500)");
+                        .HasColumnType("citext");
 
                     b.Property<string>("ImageUrl")
                         .HasMaxLength(300)
-                        .HasColumnType("character varying(300)");
+                        .HasColumnType("citext");
 
                     b.Property<bool>("IsAvailable")
                         .HasColumnType("boolean");
@@ -953,7 +954,7 @@ namespace Rbs.Migrations.PostgreSql
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(150)
-                        .HasColumnType("character varying(150)");
+                        .HasColumnType("citext");
 
                     b.Property<decimal>("Price")
                         .HasPrecision(18, 2)
@@ -1020,13 +1021,13 @@ namespace Rbs.Migrations.PostgreSql
 
                     b.Property<string>("Notes")
                         .HasMaxLength(300)
-                        .HasColumnType("character varying(300)");
+                        .HasColumnType("citext");
 
                     b.Property<string>("OrderNo")
                         .IsRequired()
                         .HasMaxLength(20)
                         .IsUnicode(false)
-                        .HasColumnType("character varying(20)");
+                        .HasColumnType("citext");
 
                     b.Property<byte>("OrderType")
                         .HasColumnType("smallint");
@@ -1129,7 +1130,7 @@ namespace Rbs.Migrations.PostgreSql
 
                     b.Property<string>("SpecialInstructions")
                         .HasMaxLength(200)
-                        .HasColumnType("character varying(200)");
+                        .HasColumnType("citext");
 
                     b.Property<byte>("Status")
                         .HasColumnType("smallint");
@@ -1149,7 +1150,7 @@ namespace Rbs.Migrations.PostgreSql
 
                     b.Property<string>("VoidReason")
                         .HasMaxLength(200)
-                        .HasColumnType("character varying(200)");
+                        .HasColumnType("citext");
 
                     b.Property<int?>("VoidedByUserId")
                         .HasColumnType("integer");
@@ -1181,7 +1182,7 @@ namespace Rbs.Migrations.PostgreSql
 
                     b.Property<string>("Address")
                         .HasMaxLength(250)
-                        .HasColumnType("character varying(250)");
+                        .HasColumnType("citext");
 
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp without time zone");
@@ -1194,7 +1195,7 @@ namespace Rbs.Migrations.PostgreSql
                         .ValueGeneratedOnAdd()
                         .HasMaxLength(3)
                         .IsUnicode(false)
-                        .HasColumnType("character(3)")
+                        .HasColumnType("citext")
                         .HasDefaultValue("NPR")
                         .IsFixedLength();
 
@@ -1207,17 +1208,17 @@ namespace Rbs.Migrations.PostgreSql
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(150)
-                        .HasColumnType("character varying(150)");
+                        .HasColumnType("citext");
 
                     b.Property<string>("PanVatNo")
                         .HasMaxLength(20)
                         .IsUnicode(false)
-                        .HasColumnType("character varying(20)");
+                        .HasColumnType("citext");
 
                     b.Property<string>("Phone")
                         .HasMaxLength(20)
                         .IsUnicode(false)
-                        .HasColumnType("character varying(20)");
+                        .HasColumnType("citext");
 
                     b.Property<decimal>("ServiceChargeRate")
                         .ValueGeneratedOnAdd()
@@ -1279,11 +1280,11 @@ namespace Rbs.Migrations.PostgreSql
 
                     b.Property<string>("ReceiptFooter")
                         .HasMaxLength(500)
-                        .HasColumnType("character varying(500)");
+                        .HasColumnType("citext");
 
                     b.Property<string>("ReceiptHeader")
                         .HasMaxLength(500)
-                        .HasColumnType("character varying(500)");
+                        .HasColumnType("citext");
 
                     b.Property<int>("ReservationSlotMinutes")
                         .HasColumnType("integer");
@@ -1317,7 +1318,7 @@ namespace Rbs.Migrations.PostgreSql
                         .IsRequired()
                         .HasMaxLength(100)
                         .IsUnicode(false)
-                        .HasColumnType("character varying(100)");
+                        .HasColumnType("citext");
 
                     b.Property<int>("RequestedByUserId")
                         .HasColumnType("integer");
@@ -1326,7 +1327,7 @@ namespace Rbs.Migrations.PostgreSql
                         .IsRequired()
                         .HasMaxLength(64)
                         .IsUnicode(false)
-                        .HasColumnType("character varying(64)");
+                        .HasColumnType("citext");
 
                     b.Property<DateTime?>("UsedAt")
                         .HasColumnType("timestamp without time zone");
@@ -1377,7 +1378,7 @@ namespace Rbs.Migrations.PostgreSql
                     b.Property<string>("IdempotencyKey")
                         .HasMaxLength(64)
                         .IsUnicode(false)
-                        .HasColumnType("character varying(64)");
+                        .HasColumnType("citext");
 
                     b.Property<bool>("IsDeleted")
                         .HasColumnType("boolean");
@@ -1400,7 +1401,7 @@ namespace Rbs.Migrations.PostgreSql
                     b.Property<string>("ReferenceNo")
                         .HasMaxLength(50)
                         .IsUnicode(false)
-                        .HasColumnType("character varying(50)");
+                        .HasColumnType("citext");
 
                     b.Property<int?>("ReservationId")
                         .HasColumnType("integer");
@@ -1456,11 +1457,11 @@ namespace Rbs.Migrations.PostgreSql
                         .IsRequired()
                         .HasMaxLength(100)
                         .IsUnicode(false)
-                        .HasColumnType("character varying(100)");
+                        .HasColumnType("citext");
 
                     b.Property<string>("Description")
                         .HasMaxLength(200)
-                        .HasColumnType("character varying(200)");
+                        .HasColumnType("citext");
 
                     b.HasKey("PermissionId");
 
@@ -1481,7 +1482,7 @@ namespace Rbs.Migrations.PostgreSql
                     b.Property<string>("Address")
                         .HasMaxLength(100)
                         .IsUnicode(false)
-                        .HasColumnType("character varying(100)");
+                        .HasColumnType("citext");
 
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp without time zone");
@@ -1501,7 +1502,7 @@ namespace Rbs.Migrations.PostgreSql
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(100)
-                        .HasColumnType("character varying(100)");
+                        .HasColumnType("citext");
 
                     b.Property<int>("OutletId")
                         .HasColumnType("integer");
@@ -1554,7 +1555,7 @@ namespace Rbs.Migrations.PostgreSql
                         .IsRequired()
                         .HasMaxLength(20)
                         .IsUnicode(false)
-                        .HasColumnType("character varying(20)");
+                        .HasColumnType("citext");
 
                     b.Property<DateOnly?>("ReceivedDate")
                         .HasColumnType("date");
@@ -1568,7 +1569,7 @@ namespace Rbs.Migrations.PostgreSql
                     b.Property<string>("SupplierInvoiceNo")
                         .HasMaxLength(30)
                         .IsUnicode(false)
-                        .HasColumnType("character varying(30)");
+                        .HasColumnType("citext");
 
                     b.Property<decimal>("TotalAmount")
                         .HasPrecision(18, 2)
@@ -1667,7 +1668,7 @@ namespace Rbs.Migrations.PostgreSql
 
                     b.Property<string>("Device")
                         .HasMaxLength(200)
-                        .HasColumnType("character varying(200)");
+                        .HasColumnType("citext");
 
                     b.Property<DateTime>("ExpiresAt")
                         .HasColumnType("timestamp without time zone");
@@ -1675,7 +1676,7 @@ namespace Rbs.Migrations.PostgreSql
                     b.Property<string>("ReplacedByHash")
                         .HasMaxLength(64)
                         .IsUnicode(false)
-                        .HasColumnType("character varying(64)");
+                        .HasColumnType("citext");
 
                     b.Property<DateTime?>("RevokedAt")
                         .HasColumnType("timestamp without time zone");
@@ -1684,7 +1685,7 @@ namespace Rbs.Migrations.PostgreSql
                         .IsRequired()
                         .HasMaxLength(64)
                         .IsUnicode(false)
-                        .HasColumnType("character varying(64)");
+                        .HasColumnType("citext");
 
                     b.Property<int>("UserId")
                         .HasColumnType("integer");
@@ -1725,7 +1726,7 @@ namespace Rbs.Migrations.PostgreSql
 
                     b.Property<string>("Notes")
                         .HasMaxLength(300)
-                        .HasColumnType("character varying(300)");
+                        .HasColumnType("citext");
 
                     b.Property<int>("OutletId")
                         .HasColumnType("integer");
@@ -1775,15 +1776,18 @@ namespace Rbs.Migrations.PostgreSql
 
                     b.Property<string>("Description")
                         .HasMaxLength(200)
-                        .HasColumnType("character varying(200)");
+                        .HasColumnType("citext");
 
                     b.Property<bool>("IsDeleted")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("IsSuperAdmin")
                         .HasColumnType("boolean");
 
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(50)
-                        .HasColumnType("character varying(50)");
+                        .HasColumnType("citext");
 
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("timestamp without time zone");
@@ -1794,7 +1798,8 @@ namespace Rbs.Migrations.PostgreSql
                     b.HasKey("RoleId");
 
                     b.HasIndex("Name")
-                        .IsUnique();
+                        .IsUnique()
+                        .HasFilter("\"IsDeleted\" = false");
 
                     b.ToTable("Roles");
                 });
@@ -1873,7 +1878,7 @@ namespace Rbs.Migrations.PostgreSql
 
                     b.Property<string>("ZReportSnapshot")
                         .HasMaxLength(-1)
-                        .HasColumnType("text");
+                        .HasColumnType("citext");
 
                     b.HasKey("ShiftId");
 
@@ -1930,12 +1935,12 @@ namespace Rbs.Migrations.PostgreSql
 
                     b.Property<string>("Designation")
                         .HasMaxLength(50)
-                        .HasColumnType("character varying(50)");
+                        .HasColumnType("citext");
 
                     b.Property<string>("FullName")
                         .IsRequired()
                         .HasMaxLength(150)
-                        .HasColumnType("character varying(150)");
+                        .HasColumnType("citext");
 
                     b.Property<bool>("IsActive")
                         .HasColumnType("boolean");
@@ -1952,7 +1957,7 @@ namespace Rbs.Migrations.PostgreSql
                     b.Property<string>("Phone")
                         .HasMaxLength(20)
                         .IsUnicode(false)
-                        .HasColumnType("character varying(20)");
+                        .HasColumnType("citext");
 
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("timestamp without time zone");
@@ -1984,7 +1989,7 @@ namespace Rbs.Migrations.PostgreSql
 
                     b.Property<string>("Reason")
                         .HasMaxLength(200)
-                        .HasColumnType("character varying(200)");
+                        .HasColumnType("citext");
 
                     b.Property<int?>("ReferenceId")
                         .HasColumnType("integer");
@@ -1992,7 +1997,7 @@ namespace Rbs.Migrations.PostgreSql
                     b.Property<string>("ReferenceType")
                         .HasMaxLength(30)
                         .IsUnicode(false)
-                        .HasColumnType("character varying(30)");
+                        .HasColumnType("citext");
 
                     b.Property<DateTime>("TxnDate")
                         .HasColumnType("timestamp without time zone");
@@ -2028,11 +2033,11 @@ namespace Rbs.Migrations.PostgreSql
 
                     b.Property<string>("Address")
                         .HasMaxLength(250)
-                        .HasColumnType("character varying(250)");
+                        .HasColumnType("citext");
 
                     b.Property<string>("ContactPerson")
                         .HasMaxLength(100)
-                        .HasColumnType("character varying(100)");
+                        .HasColumnType("citext");
 
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp without time zone");
@@ -2042,7 +2047,7 @@ namespace Rbs.Migrations.PostgreSql
 
                     b.Property<string>("Email")
                         .HasMaxLength(150)
-                        .HasColumnType("character varying(150)");
+                        .HasColumnType("citext");
 
                     b.Property<bool>("IsActive")
                         .HasColumnType("boolean");
@@ -2053,7 +2058,7 @@ namespace Rbs.Migrations.PostgreSql
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(150)
-                        .HasColumnType("character varying(150)");
+                        .HasColumnType("citext");
 
                     b.Property<int?>("OutletId")
                         .HasColumnType("integer");
@@ -2061,12 +2066,12 @@ namespace Rbs.Migrations.PostgreSql
                     b.Property<string>("PanVatNo")
                         .HasMaxLength(20)
                         .IsUnicode(false)
-                        .HasColumnType("character varying(20)");
+                        .HasColumnType("citext");
 
                     b.Property<string>("Phone")
                         .HasMaxLength(20)
                         .IsUnicode(false)
-                        .HasColumnType("character varying(20)");
+                        .HasColumnType("citext");
 
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("timestamp without time zone");
@@ -2113,7 +2118,7 @@ namespace Rbs.Migrations.PostgreSql
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(50)
-                        .HasColumnType("character varying(50)");
+                        .HasColumnType("citext");
 
                     b.Property<decimal>("Rate")
                         .HasPrecision(5, 2)
@@ -2146,7 +2151,7 @@ namespace Rbs.Migrations.PostgreSql
 
                     b.Property<string>("Email")
                         .HasMaxLength(150)
-                        .HasColumnType("character varying(150)");
+                        .HasColumnType("citext");
 
                     b.Property<int>("FailedLoginCount")
                         .HasColumnType("integer");
@@ -2172,14 +2177,14 @@ namespace Rbs.Migrations.PostgreSql
                     b.Property<string>("PasswordHash")
                         .IsRequired()
                         .HasMaxLength(256)
-                        .HasColumnType("character varying(256)");
+                        .HasColumnType("citext");
 
                     b.Property<int>("PinFailedCount")
                         .HasColumnType("integer");
 
                     b.Property<string>("PinHash")
                         .HasMaxLength(256)
-                        .HasColumnType("character varying(256)");
+                        .HasColumnType("citext");
 
                     b.Property<DateTime?>("PinLockoutEnd")
                         .HasColumnType("timestamp without time zone");
@@ -2199,7 +2204,7 @@ namespace Rbs.Migrations.PostgreSql
                     b.Property<string>("Username")
                         .IsRequired()
                         .HasMaxLength(50)
-                        .HasColumnType("character varying(50)");
+                        .HasColumnType("citext");
 
                     b.HasKey("UserId");
 

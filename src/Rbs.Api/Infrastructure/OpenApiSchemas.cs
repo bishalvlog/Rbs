@@ -5,7 +5,6 @@ using Swashbuckle.AspNetCore.SwaggerGen;
 
 namespace Rbs.Api.Infrastructure;
 
-/// <summary>Swagger schema helpers so the generated TypeScript types (openapi-typescript) are exact.</summary>
 public static class OpenApiSchemas
 {
     /// <summary>Short schema ids: OrderDto, PagedResultOfBillSummaryDto.</summary>

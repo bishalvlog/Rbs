@@ -40,6 +40,9 @@ public class Role : AuditableEntity
     public int RoleId { get; set; }
     public string Name { get; set; } = "";
     public string? Description { get; set; }
+
+    /// <summary>The built-in Admin role: holds every permission, including ones added later, and cannot be edited or deleted.</summary>
+    public bool IsSuperAdmin { get; set; }
     public List<RolePermission> RolePermissions { get; set; } = [];
 }
 

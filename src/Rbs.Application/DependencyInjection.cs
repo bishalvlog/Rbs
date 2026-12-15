@@ -41,6 +41,12 @@ public static class DependencyInjection
         services.AddScoped<PurchasingService>();
         services.AddScoped<ReportService>();
         services.AddScoped<AuditLogService>();
+
+        // generic CRUD (Common/Crud/CrudService) for simple master data
+        services.AddScoped<KitchenStationService>();
+        services.AddScoped<PrinterService>();
+        services.AddScoped<TaxService>();
+        services.AddScoped<SupplierService>();
         return services;
     }
 }
