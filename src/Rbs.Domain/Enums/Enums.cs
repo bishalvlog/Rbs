@@ -1,0 +1,33 @@
+namespace Rbs.Domain.Enums;
+
+public enum OrderType : byte { DineIn = 1, Takeaway = 2, Delivery = 3 }
+
+public enum TableStatus : byte { Available = 1, Occupied = 2, Reserved = 3, Cleaning = 4 }
+
+public enum ReservationStatus : byte { Booked = 1, Seated = 2, Cancelled = 3, NoShow = 4 }
+
+public enum OrderStatus : byte { Open = 1, Billed = 2, Closed = 3, Cancelled = 4 }
+
+public enum KotStatus : byte { New = 1, Preparing = 2, Ready = 3, Served = 4, Cancelled = 5 }
+
+public enum OrderItemStatus : byte { Pending = 1, Sent = 2, Ready = 3, Served = 4, Void = 5 }
+
+public enum DiscountType : byte { Percentage = 1, FlatAmount = 2 }
+
+public enum BillStatus : byte { Unpaid = 1, PartiallyPaid = 2, Paid = 3, Void = 4, Refunded = 5 }
+
+/// <summary>Advance = a reservation deposit applied to the final bill (gap I7).</summary>
+public enum PaymentMethod : byte { Cash = 1, Card = 2, ESewa = 3, Khalti = 4, FonepayQr = 5, Credit = 6, Advance = 7 }
+
+public enum PaymentStatus : byte { Success = 1, Failed = 2, Refunded = 3 }
+
+/// <summary>What a Payments row represents.</summary>
+public enum PaymentKind : byte { BillPayment = 1, Refund = 2, Deposit = 3, CreditSettlement = 4 }
+
+public enum ShiftStatus : byte { Open = 1, Closed = 2 }
+
+public enum StockTxnType : byte { Purchase = 1, Sale = 2, Wastage = 3, Adjustment = 4, Return = 5 }
+
+public enum PurchaseOrderStatus : byte { Draft = 1, Ordered = 2, PartiallyReceived = 3, Received = 4, Cancelled = 5 }
+
+public enum DiscountScope : byte { Bill = 1, Items = 2 }
