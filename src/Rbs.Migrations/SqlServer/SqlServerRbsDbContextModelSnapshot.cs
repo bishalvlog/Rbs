@@ -1361,6 +1361,35 @@ namespace Rbs.Migrations.SqlServer
                     b.ToTable("Outlets");
                 });
 
+            modelBuilder.Entity("Rbs.Domain.Entities.OutletImage", b =>
+                {
+                    b.Property<int>("OutletId")
+                        .HasColumnType("int");
+
+                    b.Property<byte>("Kind")
+                        .HasColumnType("tinyint");
+
+                    b.Property<byte[]>("Content")
+                        .IsRequired()
+                        .HasColumnType("varbinary(max)");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(50)");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("UpdatedBy")
+                        .HasColumnType("int");
+
+                    b.HasKey("OutletId", "Kind");
+
+                    b.ToTable("OutletImages");
+                });
+
             modelBuilder.Entity("Rbs.Domain.Entities.OutletSettings", b =>
                 {
                     b.Property<int>("OutletId")
@@ -2768,6 +2797,15 @@ namespace Rbs.Migrations.SqlServer
                     b.Navigation("MenuItem");
 
                     b.Navigation("Order");
+                });
+
+            modelBuilder.Entity("Rbs.Domain.Entities.OutletImage", b =>
+                {
+                    b.HasOne("Rbs.Domain.Entities.Outlet", null)
+                        .WithMany()
+                        .HasForeignKey("OutletId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Rbs.Domain.Entities.OutletSettings", b =>

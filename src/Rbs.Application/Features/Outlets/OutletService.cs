@@ -12,7 +12,8 @@ namespace Rbs.Application.Features.Outlets;
 /// <summary>Outlet settings, kitchen stations, printers, taxes and discount schemes (FR-ADM-01, gap I8).</summary>
 public sealed class OutletService(IRbsDbContext db, ICurrentUser current, IClock clock, IMemoryCache cache, ITenantContext tenant)
 {
-    private string Key(int outletId) => $"{tenant.TenantCode}:outlet-settings:{outletId}";
+    internal static string SettingsKey(string tenantCode, int outletId) => $"{tenantCode}:outlet-settings:{outletId}";
+    private string Key(int outletId) => SettingsKey(tenant.TenantCode, outletId);
 
     /// <summary>Cached outlet settings (NFR-PERF-04); refreshed whenever they are saved.</summary>
     public async Task<OutletSettingsDto> GetSettingsAsync(int outletId, CancellationToken ct = default)
@@ -21,12 +22,24 @@ public sealed class OutletService(IRbsDbContext db, ICurrentUser current, IClock
         var o = await db.Outlets.AsNoTracking().Include(x => x.Settings).FirstOrDefaultAsync(x => x.OutletId == outletId, ct)
                 ?? throw new NotFoundException("Outlet", outletId);
         var s = o.Settings ?? new OutletSettings();
+        var images = await db.OutletImages.AsNoTracking().Where(i => i.OutletId == outletId)
+            .Select(i => new { i.Kind, i.UpdatedAt }).ToListAsync(ct);
+        string? Url(OutletImageKind kind) => images.FirstOrDefault(i => i.Kind == kind) is { } i
+            ? OutletImageUrl(tenant.TenantCode, outletId, kind, i.UpdatedAt) : null;
         dto = new OutletSettingsDto(o.OutletId, o.Name, o.Address, o.Phone, o.PanVatNo, o.VatRate, o.ServiceChargeRate, o.CurrencyCode,
             s.ReceiptHeader, s.ReceiptFooter, s.DiscountApprovalLimitPct, s.ReservationSlotMinutes, s.NoShowAfterMinutes,
-            s.LoyaltyPointsPer100, s.LoyaltyPointValue, s.KotAmberMinutes, s.KotRedMinutes, NepaliCalendar.FiscalYear(clock.Today));
+            s.LoyaltyPointsPer100, s.LoyaltyPointValue, s.KotAmberMinutes, s.KotRedMinutes, NepaliCalendar.FiscalYear(clock.Today),
+            Url(OutletImageKind.Logo), Url(OutletImageKind.Banner));
         cache.Set(Key(outletId), dto, TimeSpan.FromMinutes(10));
         return dto;
     }
+
+    /// <summary>
+    /// Anonymous link to an outlet's logo or banner, usable straight in an img tag. It names the client, because an img
+    /// request carries no X-Tenant header, and the picture's version, so browsers may cache it for a long time.
+    /// </summary>
+    public static string OutletImageUrl(string tenantCode, int outletId, OutletImageKind kind, DateTime updatedAt) =>
+        $"/api/v1/public/outlets/{outletId}/{kind.ToString().ToLowerInvariant()}?tenant={Uri.EscapeDataString(tenantCode)}&v={updatedAt.Ticks:x}";
 
     public Task<OutletSettingsDto> CurrentAsync(CancellationToken ct = default) => GetSettingsAsync(current.OutletId, ct);
 

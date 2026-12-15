@@ -7,7 +7,7 @@ public sealed record OutletSettingsDto(
     int OutletId, string Name, string? Address, string? Phone, string? PanVatNo, decimal VatRate, decimal ServiceChargeRate,
     string CurrencyCode, string? ReceiptHeader, string? ReceiptFooter, decimal DiscountApprovalLimitPct,
     int ReservationSlotMinutes, int NoShowAfterMinutes, decimal LoyaltyPointsPer100, decimal LoyaltyPointValue,
-    int KotAmberMinutes, int KotRedMinutes, string CurrentFiscalYear);
+    int KotAmberMinutes, int KotRedMinutes, string CurrentFiscalYear, string? LogoUrl, string? BannerUrl);
 
 public sealed record SaveOutletSettingsRequest(
     string Name, string? Address, string? Phone, string? PanVatNo, decimal VatRate, decimal ServiceChargeRate,

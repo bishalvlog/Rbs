@@ -49,6 +49,16 @@ internal sealed class OutletSettingsCfg : IEntityTypeConfiguration<OutletSetting
     }
 }
 
+internal sealed class OutletImageCfg : IEntityTypeConfiguration<OutletImage>
+{
+    public void Configure(EntityTypeBuilder<OutletImage> e)
+    {
+        e.HasKey(x => new { x.OutletId, x.Kind });
+        e.Property(x => x.ContentType).Varchar(50);
+        e.HasOne<Outlet>().WithMany().HasForeignKey(x => x.OutletId);
+    }
+}
+
 internal sealed class RoleCfg : IEntityTypeConfiguration<Role>
 {
     public void Configure(EntityTypeBuilder<Role> e)

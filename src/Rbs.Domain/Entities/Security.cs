@@ -1,4 +1,5 @@
 using Rbs.Domain.Common;
+using Rbs.Domain.Enums;
 
 namespace Rbs.Domain.Entities;
 
@@ -33,6 +34,20 @@ public class OutletSettings : AuditableEntity
     public int KotAmberMinutes { get; set; } = 10;
     public int KotRedMinutes { get; set; } = 20;
     public Outlet? Outlet { get; set; }
+}
+
+/// <summary>
+/// An outlet's logo or banner, stored in the tenant database so every API instance serves it without shared disk.
+/// Kept out of OutletSettings so reading settings never loads the picture bytes; replacing one overwrites the row.
+/// </summary>
+public class OutletImage
+{
+    public int OutletId { get; set; }
+    public OutletImageKind Kind { get; set; }
+    public string ContentType { get; set; } = "";
+    public byte[] Content { get; set; } = [];
+    public DateTime UpdatedAt { get; set; }
+    public int? UpdatedBy { get; set; }
 }
 
 public class Role : AuditableEntity

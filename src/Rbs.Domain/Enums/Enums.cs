@@ -33,3 +33,6 @@ public enum StockTxnType : byte { Purchase = 1, Sale = 2, Wastage = 3, Adjustmen
 public enum PurchaseOrderStatus : byte { Draft = 1, Ordered = 2, PartiallyReceived = 3, Received = 4, Cancelled = 5 }
 
 public enum DiscountScope : byte { Bill = 1, Items = 2 }
+
+/// <summary>Branding pictures an outlet can upload: the logo (top bar, sign-in, receipts) and a wide banner (sign-in page).</summary>
+public enum OutletImageKind : byte { Logo = 1, Banner = 2 }

@@ -12,6 +12,7 @@ public class RbsDbContext(DbContextOptions options) : DbContext(options), IRbsDb
 {
     public DbSet<Outlet> Outlets => Set<Outlet>();
     public DbSet<OutletSettings> OutletSettings => Set<OutletSettings>();
+    public DbSet<OutletImage> OutletImages => Set<OutletImage>();
     public DbSet<Role> Roles => Set<Role>();
     public DbSet<Permission> Permissions => Set<Permission>();
     public DbSet<RolePermission> RolePermissions => Set<RolePermission>();

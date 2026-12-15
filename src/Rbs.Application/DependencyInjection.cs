@@ -30,6 +30,7 @@ public static class DependencyInjection
         services.AddScoped<AuthService>();
         services.AddScoped<UserService>();
         services.AddScoped<OutletService>();
+        services.AddScoped<OutletImageService>();
         services.AddScoped<TableService>();
         services.AddScoped<ReservationService>();
         services.AddScoped<CustomerService>();

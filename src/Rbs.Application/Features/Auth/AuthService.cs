@@ -14,6 +14,9 @@ public sealed class AuthService(
 {
     private static readonly TimeSpan SessionRefreshLifetime = TimeSpan.FromHours(12);
 
+    /// <summary>How long a just-rotated refresh token is still accepted, for concurrent refreshes (see RefreshAsync).</summary>
+    private static readonly TimeSpan RotationGrace = TimeSpan.FromSeconds(30);
+
     // lockout and approval limits are system settings an admin can change at runtime
     private Task<int> MaxFailedAttemptsAsync(CancellationToken ct) => settings.GetIntAsync(SystemSettingKeys.MaxFailedLogins, ct);
     private async Task<TimeSpan> LockoutDurationAsync(CancellationToken ct) => TimeSpan.FromMinutes(await settings.GetIntAsync(SystemSettingKeys.LockoutMinutes, ct));
@@ -107,16 +110,23 @@ public sealed class AuthService(
         if (stored is null) throw new AuthenticationFailedException("Session expired. Sign in again.");
         if (stored.RevokedAt is not null)
         {
-            await RevokeAllAsync(stored.UserId, ct);
-            throw new AuthenticationFailedException("Session expired. Sign in again.");
+            // A token rotated moments ago is a race, not theft: two tabs refreshing at once with the shared cookie, or a
+            // response lost to a page reload. Accept it while its successor is still live; anything else is reuse.
+            var concurrent = stored.ReplacedByHash is not null && now - stored.RevokedAt.Value <= RotationGrace
+                && await db.RefreshTokens.AnyAsync(t => t.TokenHash == stored.ReplacedByHash && t.RevokedAt == null, ct);
+            if (!concurrent)
+            {
+                await RevokeAllAsync(stored.UserId, ct);
+                throw new AuthenticationFailedException("Session expired. Sign in again.");
+            }
         }
         if (stored.ExpiresAt <= now || stored.User is null || !stored.User.IsActive)
             throw new AuthenticationFailedException("Session expired. Sign in again.");
 
         var next = tokens.CreateRandomToken();
         var nextHash = tokens.HashToken(next);
-        stored.RevokedAt = now;
-        stored.ReplacedByHash = nextHash;
+        stored.RevokedAt ??= now; // keep the first rotation time so the grace window never stretches
+        stored.ReplacedByHash ??= nextHash;
         var persistent = stored.ExpiresAt - stored.CreatedAt > SessionRefreshLifetime;
         var expires = now + (persistent ? tokens.RefreshTokenLifetime : SessionRefreshLifetime);
         db.RefreshTokens.Add(new RefreshToken { UserId = stored.UserId, TokenHash = nextHash, CreatedAt = now, ExpiresAt = expires, Device = stored.Device });

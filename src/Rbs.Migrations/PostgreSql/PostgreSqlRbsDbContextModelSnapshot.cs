@@ -1360,6 +1360,35 @@ namespace Rbs.Migrations.PostgreSql
                     b.ToTable("Outlets");
                 });
 
+            modelBuilder.Entity("Rbs.Domain.Entities.OutletImage", b =>
+                {
+                    b.Property<int>("OutletId")
+                        .HasColumnType("integer");
+
+                    b.Property<byte>("Kind")
+                        .HasColumnType("smallint");
+
+                    b.Property<byte[]>("Content")
+                        .IsRequired()
+                        .HasColumnType("bytea");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .IsUnicode(false)
+                        .HasColumnType("citext");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<int?>("UpdatedBy")
+                        .HasColumnType("integer");
+
+                    b.HasKey("OutletId", "Kind");
+
+                    b.ToTable("OutletImages");
+                });
+
             modelBuilder.Entity("Rbs.Domain.Entities.OutletSettings", b =>
                 {
                     b.Property<int>("OutletId")
@@ -2767,6 +2796,15 @@ namespace Rbs.Migrations.PostgreSql
                     b.Navigation("MenuItem");
 
                     b.Navigation("Order");
+                });
+
+            modelBuilder.Entity("Rbs.Domain.Entities.OutletImage", b =>
+                {
+                    b.HasOne("Rbs.Domain.Entities.Outlet", null)
+                        .WithMany()
+                        .HasForeignKey("OutletId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Rbs.Domain.Entities.OutletSettings", b =>

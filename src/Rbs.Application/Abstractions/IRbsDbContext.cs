@@ -9,6 +9,7 @@ public interface IRbsDbContext
 {
     DbSet<Outlet> Outlets { get; }
     DbSet<OutletSettings> OutletSettings { get; }
+    DbSet<OutletImage> OutletImages { get; }
     DbSet<Role> Roles { get; }
     DbSet<Permission> Permissions { get; }
     DbSet<RolePermission> RolePermissions { get; }
