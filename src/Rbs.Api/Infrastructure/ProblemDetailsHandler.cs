@@ -6,7 +6,7 @@ using Rbs.Domain.Common;
 
 namespace Rbs.Api.Infrastructure;
 
-/// <summary>Maps exceptions to RFC 7807 Problem Details (NFR-OBS-02). Unhandled errors are logged with the correlation id.</summary>
+/// <summary>Maps exceptions to RFC 7807 Problem Details (NFR-OBS-02). No stack, type or SQL ever reaches the response (AC12).</summary>
 public sealed class ProblemDetailsHandler(IProblemDetailsService problems, ILogger<ProblemDetailsHandler> log) : IExceptionHandler
 {
     public async ValueTask<bool> TryHandleAsync(HttpContext http, Exception exception, CancellationToken ct)
@@ -25,12 +25,14 @@ public sealed class ProblemDetailsHandler(IProblemDetailsService problems, ILogg
             AuthenticationFailedException e => new ProblemDetails { Status = 401, Title = "Sign-in failed", Detail = e.Message },
             LockedException e => new ProblemDetails { Status = 423, Title = "Locked", Detail = e.Message, Extensions = { ["lockoutEnd"] = e.LockoutEnd } },
             DomainException e => new ProblemDetails { Status = 422, Title = "Cannot do that", Detail = e.Message, Extensions = { ["code"] = e.Code } },
-            BadHttpRequestException e => new ProblemDetails { Status = 400, Title = "Bad request", Detail = e.Message },
+            BadHttpRequestException e => new ProblemDetails { Status = e.StatusCode, Title = e.StatusCode == 413 ? "Too large" : "Bad request", Detail = e.Message },
             Rbs.Infrastructure.Tenancy.TenantNotResolvedException e => new ProblemDetails { Status = 400, Title = "Client required", Detail = e.Message },
             Rbs.Infrastructure.Tenancy.TenantUnavailableException e => new ProblemDetails { Status = 503, Title = "Client unavailable", Detail = e.Message },
             OperationCanceledException when http.RequestAborted.IsCancellationRequested => new ProblemDetails { Status = 499, Title = "Request cancelled" },
-            _ => new ProblemDetails { Status = 500, Title = "Something went wrong", Detail = "The error was logged. Quote the correlation id to support." },
+            _ => new ProblemDetails { Status = 500, Title = "Something went wrong", Detail = "Please try again. If it keeps happening, quote the reference." },
         };
+        // the request's error row is written once by ErrorCaptureMiddleware, which adds referenceId to the response too
+        if (RequestErrorScope.Of(http) is { } scope) scope.Exception = exception;
         if (problem.Status == 500) log.LogError(exception, "Unhandled exception");
         problem.Extensions["correlationId"] = http.TraceIdentifier;
         http.Response.StatusCode = problem.Status ?? 500;

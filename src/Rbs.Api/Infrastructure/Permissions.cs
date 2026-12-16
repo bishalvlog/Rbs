@@ -63,6 +63,7 @@ public sealed class ProblemAuthorizationResultHandler : IAuthorizationMiddleware
             var perm = result.AuthorizationFailure?.FailedRequirements.OfType<PermissionRequirement>().FirstOrDefault()?.Permission;
             var problem = ProblemDetailsHandler.Forbidden(context.Items["rbs:forbidden"] as string ?? "You don't have permission for this action.", perm);
             problem.Extensions["correlationId"] = context.TraceIdentifier;
+            ErrorCaptureMiddleware.Customize(new ProblemDetailsContext { HttpContext = context, ProblemDetails = problem }); // referenceId (AC10)
             context.Response.StatusCode = 403;
             await context.Response.WriteAsJsonAsync(problem, (System.Text.Json.JsonSerializerOptions?)null, "application/problem+json");
             return;

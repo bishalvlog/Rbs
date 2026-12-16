@@ -2,6 +2,8 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Rbs.Application.Abstractions;
+using Rbs.Application.Common.ErrorLogging;
+using Rbs.Infrastructure.ErrorLogging;
 using Rbs.Infrastructure.Messaging;
 using Rbs.Infrastructure.Persistence;
 using Rbs.Infrastructure.Persistence.Providers;
@@ -19,6 +21,13 @@ public static class DependencyInjection
     {
         // DateTime columns are zone-less (UTC by convention), like datetime2: map them to "timestamp without time zone"
         AppContext.SetSwitch("Npgsql.EnableLegacyTimestampBehavior", true);
+
+        // error log (docs/specs/error-logging.md): registered first so it starts before, and stops after, the other services
+        services.Configure<ErrorLogOptions>(config.GetSection(ErrorLogOptions.Section));
+        services.AddSingleton<ErrorFileSink>();
+        services.AddSingleton<ErrorRecorder>();
+        services.AddSingleton<IErrorRecorder>(sp => sp.GetRequiredService<ErrorRecorder>());
+        services.AddHostedService(sp => sp.GetRequiredService<ErrorRecorder>());
 
         // database per tenant: the scope's TenantContext picks the database and its engine
         services.Configure<TenancyOptions>(config.GetSection(TenancyOptions.Section));
@@ -63,6 +72,7 @@ public static class DependencyInjection
         services.AddScoped<IKotPrintQueue, TenantKotPrintQueue>();
         services.AddHostedService(sp => sp.GetRequiredService<KotPrintQueue>());
         services.AddHostedService<NoShowService>();
+        services.AddErrorLogJobs(config);
         return services;
     }
 }

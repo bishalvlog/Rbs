@@ -3,7 +3,10 @@ using Rbs.Domain.Enums;
 
 namespace Rbs.Domain.Entities;
 
-/// <summary>Customers are shared across outlets (gap I9).</summary>
+/// <summary>
+/// Customers are shared across outlets (gap I9). A bill never needs one. Only members (<see cref="IsMember"/>, opted in)
+/// earn and redeem loyalty points; other records exist only where a feature needs a name (reservations, credit).
+/// </summary>
 public class Customer : AuditableEntity
 {
     public int CustomerId { get; set; }
@@ -15,14 +18,18 @@ public class Customer : AuditableEntity
     /// <summary>Cached balance; always equals the sum of LoyaltyTransactions (gap I11).</summary>
     public int LoyaltyPoints { get; set; }
     public DateOnly? DateOfBirth { get; set; }
+    /// <summary>The customer chose to join the loyalty programme.</summary>
+    public bool IsMember { get; set; }
+    public DateTime? MemberSince { get; set; }
 }
 
-/// <summary>Loyalty points history (gap I11).</summary>
+/// <summary>Loyalty points history (gap I11): one row per change, never edited. CreatedBy is the staff user.</summary>
 public class LoyaltyTransaction
 {
     public long LoyaltyTransactionId { get; set; }
     public int CustomerId { get; set; }
     public int? BillId { get; set; }
+    public LoyaltyTxnType Type { get; set; }
     public int Points { get; set; }
     public string Reason { get; set; } = "";
     public DateTime CreatedAt { get; set; }

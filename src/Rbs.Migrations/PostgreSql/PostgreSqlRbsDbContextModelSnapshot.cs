@@ -156,6 +156,9 @@ namespace Rbs.Migrations.PostgreSql
                     b.Property<int>("LoyaltyPointsRedeemed")
                         .HasColumnType("integer");
 
+                    b.Property<int>("OfferPointsRedeemed")
+                        .HasColumnType("integer");
+
                     b.Property<int>("OrderId")
                         .HasColumnType("integer");
 
@@ -452,8 +455,14 @@ namespace Rbs.Migrations.PostgreSql
                     b.Property<bool>("IsDeleted")
                         .HasColumnType("boolean");
 
+                    b.Property<bool>("IsMember")
+                        .HasColumnType("boolean");
+
                     b.Property<int>("LoyaltyPoints")
                         .HasColumnType("integer");
+
+                    b.Property<DateTime?>("MemberSince")
+                        .HasColumnType("timestamp without time zone");
 
                     b.Property<string>("PanNo")
                         .HasMaxLength(20)
@@ -587,6 +596,9 @@ namespace Rbs.Migrations.PostgreSql
                     b.Property<int?>("OutletId")
                         .HasColumnType("integer");
 
+                    b.Property<int>("PointsCost")
+                        .HasColumnType("integer");
+
                     b.Property<bool>("RequiresApproval")
                         .HasColumnType("boolean");
 
@@ -668,6 +680,184 @@ namespace Rbs.Migrations.PostgreSql
                     b.HasKey("OutletId", "SequenceKey", "Period");
 
                     b.ToTable("DocumentSequences");
+                });
+
+            modelBuilder.Entity("Rbs.Domain.Entities.ErrorLog", b =>
+                {
+                    b.Property<long>("ErrorLogId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("ErrorLogId"));
+
+                    b.Property<string>("AppVersion")
+                        .HasMaxLength(50)
+                        .IsUnicode(false)
+                        .HasColumnType("citext");
+
+                    b.Property<string>("ClassName")
+                        .HasMaxLength(200)
+                        .IsUnicode(false)
+                        .HasColumnType("citext");
+
+                    b.Property<string>("CorrelationId")
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("citext");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<int?>("DurationMs")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Endpoint")
+                        .HasMaxLength(300)
+                        .IsUnicode(false)
+                        .HasColumnType("citext");
+
+                    b.Property<string>("Environment")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .IsUnicode(false)
+                        .HasColumnType("citext");
+
+                    b.Property<string>("ErrorCode")
+                        .HasMaxLength(50)
+                        .IsUnicode(false)
+                        .HasColumnType("citext");
+
+                    b.Property<string>("ErrorMessage")
+                        .IsRequired()
+                        .HasMaxLength(-1)
+                        .HasColumnType("citext");
+
+                    b.Property<byte>("ErrorType")
+                        .HasColumnType("smallint");
+
+                    b.Property<string>("ExceptionType")
+                        .HasMaxLength(300)
+                        .IsUnicode(false)
+                        .HasColumnType("citext");
+
+                    b.Property<string>("Fingerprint")
+                        .HasMaxLength(16)
+                        .IsUnicode(false)
+                        .HasColumnType("citext");
+
+                    b.Property<string>("HttpMethod")
+                        .HasMaxLength(10)
+                        .IsUnicode(false)
+                        .HasColumnType("citext");
+
+                    b.Property<string>("InnerException")
+                        .HasMaxLength(-1)
+                        .HasColumnType("citext");
+
+                    b.Property<string>("IpAddress")
+                        .HasMaxLength(45)
+                        .IsUnicode(false)
+                        .HasColumnType("citext");
+
+                    b.Property<string>("MethodName")
+                        .HasMaxLength(200)
+                        .IsUnicode(false)
+                        .HasColumnType("citext");
+
+                    b.Property<string>("Module")
+                        .HasMaxLength(50)
+                        .IsUnicode(false)
+                        .HasColumnType("citext");
+
+                    b.Property<int?>("OutletId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("PageUrl")
+                        .HasMaxLength(500)
+                        .HasColumnType("citext");
+
+                    b.Property<string>("QueryParams")
+                        .HasMaxLength(2000)
+                        .HasColumnType("citext");
+
+                    b.Property<string>("ReferenceId")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .IsUnicode(false)
+                        .HasColumnType("citext");
+
+                    b.Property<string>("RequestBody")
+                        .HasMaxLength(-1)
+                        .HasColumnType("citext");
+
+                    b.Property<string>("ResolutionNote")
+                        .HasMaxLength(1000)
+                        .HasColumnType("citext");
+
+                    b.Property<DateTime?>("ResolvedAt")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<int?>("ResolvedBy")
+                        .HasColumnType("integer");
+
+                    b.Property<byte>("Severity")
+                        .HasColumnType("smallint");
+
+                    b.Property<byte>("Source")
+                        .HasColumnType("smallint");
+
+                    b.Property<string>("StackTrace")
+                        .HasMaxLength(-1)
+                        .HasColumnType("citext");
+
+                    b.Property<byte>("Status")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("smallint")
+                        .HasDefaultValue((byte)1);
+
+                    b.Property<int?>("StatusCode")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("UserAgent")
+                        .HasMaxLength(500)
+                        .HasColumnType("citext");
+
+                    b.Property<int?>("UserId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("UserMessage")
+                        .HasMaxLength(500)
+                        .HasColumnType("citext");
+
+                    b.Property<string>("UserRole")
+                        .HasMaxLength(100)
+                        .HasColumnType("citext");
+
+                    b.HasKey("ErrorLogId");
+
+                    b.HasIndex("CorrelationId");
+
+                    b.HasIndex("CreatedAt");
+
+                    b.HasIndex("Module");
+
+                    b.HasIndex("ReferenceId")
+                        .IsUnique();
+
+                    b.HasIndex("ResolvedBy");
+
+                    b.HasIndex("UserId");
+
+                    b.HasIndex("ErrorType", "CreatedAt");
+
+                    b.HasIndex("Severity", "CreatedAt");
+
+                    b.HasIndex("Status", "CreatedAt");
+
+                    b.ToTable("ErrorLogs", t =>
+                        {
+                            t.HasTrigger("TR_ErrorLogs_Protect");
+                        });
                 });
 
             modelBuilder.Entity("Rbs.Domain.Entities.InventoryItem", b =>
@@ -879,6 +1069,9 @@ namespace Rbs.Migrations.PostgreSql
                         .IsRequired()
                         .HasMaxLength(200)
                         .HasColumnType("citext");
+
+                    b.Property<byte>("Type")
+                        .HasColumnType("smallint");
 
                     b.HasKey("LoyaltyTransactionId");
 
@@ -2613,6 +2806,19 @@ namespace Rbs.Migrations.PostgreSql
                         .HasForeignKey("OutletId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("Rbs.Domain.Entities.ErrorLog", b =>
+                {
+                    b.HasOne("Rbs.Domain.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("ResolvedBy")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Rbs.Domain.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("Rbs.Domain.Entities.InventoryItem", b =>

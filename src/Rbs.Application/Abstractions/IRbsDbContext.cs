@@ -18,6 +18,7 @@ public interface IRbsDbContext
     DbSet<RefreshToken> RefreshTokens { get; }
     DbSet<OverrideToken> OverrideTokens { get; }
     DbSet<AuditLog> AuditLogs { get; }
+    DbSet<ErrorLog> ErrorLogs { get; }
     DbSet<DocumentSequence> DocumentSequences { get; }
     DbSet<Shift> Shifts { get; }
     DbSet<ShiftTotal> ShiftTotals { get; }

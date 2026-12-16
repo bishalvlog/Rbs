@@ -157,6 +157,50 @@ internal sealed class AuditLogCfg : IEntityTypeConfiguration<AuditLog>
     }
 }
 
+internal sealed class ErrorLogCfg : IEntityTypeConfiguration<ErrorLog>
+{
+    public const string Trigger = "TR_ErrorLogs_Protect";
+
+    public void Configure(EntityTypeBuilder<ErrorLog> e)
+    {
+        e.Property(x => x.ReferenceId).Varchar(10);
+        e.Property(x => x.CorrelationId).Varchar(64);
+        e.Property(x => x.ErrorCode).Varchar(50);
+        e.Property(x => x.Fingerprint).Varchar(16);
+        e.Property(x => x.UserMessage).HasMaxLength(500);
+        e.Property(x => x.ErrorMessage).HasMaxLength(-1);
+        e.Property(x => x.ExceptionType).Varchar(300);
+        e.Property(x => x.InnerException).HasMaxLength(-1);
+        e.Property(x => x.StackTrace).HasMaxLength(-1);
+        e.Property(x => x.Module).Varchar(50);
+        e.Property(x => x.ClassName).Varchar(200);
+        e.Property(x => x.MethodName).Varchar(200);
+        e.Property(x => x.PageUrl).HasMaxLength(500);
+        e.Property(x => x.HttpMethod).Varchar(10);
+        e.Property(x => x.Endpoint).Varchar(300);
+        e.Property(x => x.QueryParams).HasMaxLength(2000);
+        e.Property(x => x.RequestBody).HasMaxLength(-1);
+        e.Property(x => x.UserRole).HasMaxLength(100);
+        e.Property(x => x.IpAddress).Varchar(45);
+        e.Property(x => x.UserAgent).HasMaxLength(500);
+        e.Property(x => x.Environment).Varchar(30);
+        e.Property(x => x.AppVersion).Varchar(50);
+        e.Property(x => x.Status).HasDefaultValue(Rbs.Domain.Enums.ErrorStatus.New).HasSentinel((Rbs.Domain.Enums.ErrorStatus)0);
+        e.Property(x => x.ResolutionNote).HasMaxLength(1000);
+        // only the resolution columns may change and only old rows may be deleted (docs/specs/error-logging.md AC27, AC32)
+        e.ToTable(t => t.HasTrigger(Trigger));
+        e.HasIndex(x => x.ReferenceId).IsUnique();
+        e.HasIndex(x => x.CreatedAt);
+        e.HasIndex(x => new { x.ErrorType, x.CreatedAt });
+        e.HasIndex(x => new { x.Severity, x.CreatedAt });
+        e.HasIndex(x => new { x.Status, x.CreatedAt });
+        e.HasIndex(x => x.CorrelationId);
+        e.HasIndex(x => x.Module);
+        e.HasOne<User>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Restrict);
+        e.HasOne<User>().WithMany().HasForeignKey(x => x.ResolvedBy).OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
 internal sealed class DocumentSequenceCfg : IEntityTypeConfiguration<DocumentSequence>
 {
     public void Configure(EntityTypeBuilder<DocumentSequence> e)

@@ -87,7 +87,7 @@ public sealed class OutletService(IRbsDbContext db, ICurrentUser current, IClock
         if (activeOnly) q = q.Where(d => d.IsActive && d.ValidFrom <= now && (d.ValidTo == null || d.ValidTo >= now));
         return await q.OrderBy(d => d.Name).Select(d => new DiscountDto(d.DiscountId, d.OutletId, d.Name, d.Code, d.DiscountType, d.Value,
             d.MinBillAmount, d.MaxDiscountAmount, d.ValidFrom, d.ValidTo, d.RequiresApproval, d.IsActive, d.AppliesTo,
-            d.MenuItems.Select(x => x.MenuItemId).ToList(), d.Categories.Select(x => x.CategoryId).ToList())).ToListAsync(ct);
+            d.MenuItems.Select(x => x.MenuItemId).ToList(), d.Categories.Select(x => x.CategoryId).ToList(), d.PointsCost)).ToListAsync(ct);
     }
 
     public async Task<DiscountDto> SaveDiscountAsync(int? id, SaveDiscountRequest r, CancellationToken ct)
@@ -124,6 +124,7 @@ public sealed class OutletService(IRbsDbContext db, ICurrentUser current, IClock
         d.ValidTo = r.ValidTo;
         d.RequiresApproval = r.RequiresApproval;
         d.IsActive = r.IsActive;
+        d.PointsCost = r.PointsCost;
         await db.SaveChangesAsync(ct);
         return (await DiscountsAsync(false, ct)).First(x => x.DiscountId == d.DiscountId);
     }

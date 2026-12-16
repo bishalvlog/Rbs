@@ -14,6 +14,9 @@ using Rbs.Application.Abstractions;
 using Rbs.Infrastructure;
 using Rbs.Infrastructure.Security;
 using Rbs.Infrastructure.Tenancy;
+using Hangfire;
+using Rbs.Api.Controllers;
+using Rbs.Infrastructure.ErrorLogging;
 using Serilog;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -22,7 +25,8 @@ builder.Host.UseSerilog((ctx, services, cfg) => cfg
     .ReadFrom.Configuration(ctx.Configuration)
     .ReadFrom.Services(services)
     .Enrich.FromLogContext()
-    .WriteTo.Console(outputTemplate: "[{Timestamp:HH:mm:ss} {Level:u3}] {CorrelationId} {Message:lj}{NewLine}{Exception}"));
+    .WriteTo.Console(outputTemplate: "[{Timestamp:HH:mm:ss} {Level:u3}] {CorrelationId} {Message:lj}{NewLine}{Exception}")
+    .WriteTo.Sink(new ErrorLogSink(services))); // warnings and errors of the app also go to the ErrorLogs table
 
 builder.Services.AddApplication();
 builder.Services.AddInfrastructure(builder.Configuration);
@@ -52,7 +56,10 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJw
         OnMessageReceived = ctx =>
         {
             var token = ctx.Request.Query["access_token"];
-            if (!string.IsNullOrEmpty(token) && ctx.HttpContext.Request.Path.StartsWithSegments("/hubs")) ctx.Token = token;
+            var path = ctx.HttpContext.Request.Path;
+            if (!string.IsNullOrEmpty(token) && (path.StartsWithSegments("/hubs") || path.StartsWithSegments(HangfireDashboardAuthorization.Path))) ctx.Token = token;
+            // the background jobs dashboard keeps its token in a cookie limited to /hangfire
+            else if (path.StartsWithSegments(HangfireDashboardAuthorization.Path) && ctx.Request.Cookies[HangfireDashboardAuthorization.Cookie] is { Length: > 0 } kept) ctx.Token = kept;
             return Task.CompletedTask;
         },
     };
@@ -69,12 +76,12 @@ builder.Services.AddControllers(o => o.Filters.Add<ValidationFilter>())
         o.JsonSerializerOptions.Converters.Add(new UtcDateTimeConverter());
     })
     .ConfigureApiBehaviorOptions(o => o.SuppressModelStateInvalidFilter = false);
-builder.Services.AddSignalR().AddJsonProtocol(o =>
+builder.Services.AddSignalR(o => Microsoft.AspNetCore.SignalR.HubOptionsExtensions.AddFilter<ErrorLogHubFilter>(o)).AddJsonProtocol(o =>
 {
     o.PayloadSerializerOptions.Converters.Add(new JsonStringEnumConverter());
     o.PayloadSerializerOptions.Converters.Add(new UtcDateTimeConverter());
 });
-builder.Services.AddProblemDetails();
+builder.Services.AddProblemDetails(o => o.CustomizeProblemDetails = ErrorCaptureMiddleware.Customize);
 builder.Services.AddExceptionHandler<ProblemDetailsHandler>();
 
 // Rate limiting on login and PIN checks (NFR-SEC-04).
@@ -83,6 +90,9 @@ builder.Services.AddRateLimiter(o =>
     o.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
     o.AddPolicy("login", ctx => RateLimitPartition.GetFixedWindowLimiter(ctx.Connection.RemoteIpAddress?.ToString() ?? "unknown",
         _ => new FixedWindowRateLimiterOptions { PermitLimit = builder.Configuration.GetValue("RateLimit:LoginPerMinute", 20), Window = TimeSpan.FromMinutes(1) }));
+    // web app error reports (docs/specs/error-logging.md AC19)
+    o.AddPolicy(ClientErrorsController.RateLimitPolicy, ctx => RateLimitPartition.GetFixedWindowLimiter(ctx.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = builder.Configuration.GetValue("RateLimit:ClientErrorsPerMinute", 30), Window = TimeSpan.FromMinutes(1) }));
 });
 
 // CORS whitelist (NFR-SEC-04). Not needed when Nginx serves the app and the API on one origin.
@@ -119,6 +129,7 @@ var app = builder.Build();
 
 app.UseForwardedHeaders();
 app.UseMiddleware<CorrelationIdMiddleware>();
+app.UseMiddleware<ErrorCaptureMiddleware>(); // saves each failed request once, after its response is final
 app.UseSerilogRequestLogging();
 app.UseExceptionHandler();
 app.UseStatusCodePages();
@@ -138,6 +149,14 @@ app.UseAuthentication();
 app.UseMiddleware<TenantMiddleware>();
 app.UseMiddleware<OutletMiddleware>();
 app.UseAuthorization();
+if (HangfireSetup.Enabled(app.Configuration))
+    app.UseHangfireDashboard(HangfireDashboardAuthorization.Path, new DashboardOptions
+    {
+        AsyncAuthorization = [new HangfireDashboardAuthorization()],
+        DisplayStorageConnectionString = false, // never show the connection string (AC13)
+        DashboardTitle = "RBS background jobs",
+        AppPath = "/admin/errors",
+    });
 
 app.MapControllers();
 app.MapHub<KitchenHub>("/hubs/kitchen");

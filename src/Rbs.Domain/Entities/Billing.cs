@@ -18,6 +18,8 @@ public class Discount : AuditableEntity
     public DateTime? ValidTo { get; set; }
     public bool RequiresApproval { get; set; }
     public bool IsActive { get; set; } = true;
+    /// <summary>Member offer: points the member gives up to get this discount (0 = an ordinary discount). Whole-bill only.</summary>
+    public int PointsCost { get; set; }
 
     /// <summary>Bill: the whole bill. Items: only lines whose menu item, or its category, is a target below.</summary>
     public DiscountAppliesTo AppliesTo { get; set; } = DiscountAppliesTo.Bill;
@@ -67,7 +69,10 @@ public class Bill : AuditableEntity, IOutletOwned, IConcurrencyVersioned
     public decimal PaidAmount { get; set; }
     public string? BuyerName { get; set; }
     public string? BuyerPan { get; set; }
+    /// <summary>Points turned into money off at the outlet's point value.</summary>
     public int LoyaltyPointsRedeemed { get; set; }
+    /// <summary>Points the bill's member offer (<see cref="Discount.PointsCost"/>) costs; deducted with the redeemed points on payment.</summary>
+    public int OfferPointsRedeemed { get; set; }
     public BillStatus Status { get; set; } = BillStatus.Unpaid;
     public int PrintCount { get; set; }
     public string? VoidReason { get; set; }

@@ -30,7 +30,7 @@ public sealed class DbInitializer(
         [
             Perm.TableView, Perm.ReservationManage, Perm.MenuView, Perm.MenuManage, Perm.OrderCreate, Perm.OrderVoid, Perm.KotUpdate,
             Perm.BillCreate, Perm.BillVoid, Perm.BillRefund, Perm.BillPrint, Perm.BillReprint, Perm.DiscountApply, Perm.DiscountApprove,
-            Perm.PaymentCreate, Perm.ShiftManage, Perm.StaffManage, Perm.CustomerView, Perm.StockView, Perm.StockAdjust, Perm.PurchaseManage,
+            Perm.PaymentCreate, Perm.ShiftManage, Perm.StaffManage, Perm.CustomerView, Perm.LoyaltyAdjust, Perm.StockView, Perm.StockAdjust, Perm.PurchaseManage,
             Perm.ReportView,
         ],
         ["Cashier"] = [Perm.TableView, Perm.MenuView, Perm.OrderCreate, Perm.BillCreate, Perm.BillPrint, Perm.DiscountApply, Perm.PaymentCreate,
@@ -161,12 +161,17 @@ public sealed class DbInitializer(
             new("admin.staff", "Staff", "/admin/staff", null, View: [Perm.StaffManage], Add: [Perm.StaffManage], Edit: [Perm.StaffManage]),
             new("admin.menus", "Navigation menu", "/admin/menus", null, View: [Perm.RoleManage], Add: [Perm.RoleManage], Edit: [Perm.RoleManage], Delete: [Perm.RoleManage]),
             new("admin.audit", "Audit log", "/admin/audit", null, View: [Perm.AuditView]),
+            new("admin.errors", "Error log", "/admin/errors", null, View: [Perm.ErrorView], Edit: [Perm.ErrorManage]),
         ]),
     ];
 
     private async Task SeedNavMenusAsync(CancellationToken ct)
     {
-        if (await db.NavMenus.IgnoreQueryFilters().AnyAsync(ct)) return;
+        if (await db.NavMenus.IgnoreQueryFilters().AnyAsync(ct))
+        {
+            await AddNewMenuEntriesAsync(ct);
+            return;
+        }
         async Task AddAsync(MenuSeed[] seeds, int? parentId)
         {
             var order = 0;
@@ -184,6 +189,32 @@ public sealed class DbInitializer(
         }
         await AddAsync(DefaultMenu, null);
         log.LogInformation("Created the default navigation menu.");
+    }
+
+    /// <summary>
+    /// Entries added to the default menu after a database got its menu (such as "Error log"), placed under their parent at
+    /// the end. A key that exists, even deleted on purpose, is left alone.
+    /// </summary>
+    private async Task AddNewMenuEntriesAsync(CancellationToken ct)
+    {
+        var existing = await db.NavMenus.IgnoreQueryFilters().ToDictionaryAsync(m => m.Key, ct);
+        foreach (var parent in DefaultMenu.Where(p => p.Children is not null))
+        {
+            if (!existing.TryGetValue(parent.Key, out var parentRow) || parentRow.IsDeleted) continue;
+            foreach (var s in parent.Children!.Where(c => !existing.ContainsKey(c.Key)))
+            {
+                var last = existing.Values.Where(m => m.ParentId == parentRow.NavMenuId).Select(m => m.SortOrder).DefaultIfEmpty(0).Max();
+                var menu = new NavMenu
+                {
+                    ParentId = parentRow.NavMenuId, Key = s.Key, Title = s.Title, Route = s.Route, Icon = s.Icon, SortOrder = last + 10,
+                    ViewPermissions = [.. s.View ?? []], AddPermissions = [.. s.Add ?? []], EditPermissions = [.. s.Edit ?? []], DeletePermissions = [.. s.Delete ?? []],
+                };
+                db.NavMenus.Add(menu);
+                existing[s.Key] = menu;
+                log.LogInformation("Added the new navigation menu entry {Key}.", s.Key);
+            }
+        }
+        await db.SaveChangesAsync(ct);
     }
 
     /// <summary>Sample data matching the mockups: tables, menu with recipes, stock, staff logins with PINs, a supplier and discounts.</summary>
@@ -300,7 +331,7 @@ public sealed class DbInitializer(
             new Discount { Name = "Staff 10%", DiscountType = DiscountType.Percentage, Value = 10, ValidFrom = new DateTime(2025, 1, 1), IsActive = true },
             new Discount { Name = "Happy hour 20%", Code = "HAPPY20", OutletId = outlet.OutletId, DiscountType = DiscountType.Percentage, Value = 20, MaxDiscountAmount = 1000, ValidFrom = new DateTime(2025, 1, 1), RequiresApproval = true, IsActive = true },
             new Discount { Name = "Rs 100 off", Code = "FLAT100", DiscountType = DiscountType.FlatAmount, Value = 100, MinBillAmount = 1000, ValidFrom = new DateTime(2025, 1, 1), IsActive = true });
-        db.Customers.Add(new Customer { FullName = "Anil Sharma", Phone = "9841000001", PanNo = "123456789", LoyaltyPoints = 0 });
+        db.Customers.Add(new Customer { FullName = "Anil Sharma", Phone = "9841000001", PanNo = "123456789", LoyaltyPoints = 0, IsMember = true, MemberSince = DateTime.UtcNow });
         await db.SaveChangesAsync(ct);
         log.LogInformation("Demo data seeded.");
     }

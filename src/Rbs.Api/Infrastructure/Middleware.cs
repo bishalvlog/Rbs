@@ -41,7 +41,7 @@ public sealed class TenantMiddleware(RequestDelegate next, IOptions<TenancyOptio
     public async Task InvokeAsync(HttpContext context, TenantContext tenant, TenantStore store, TenantInitializer initializer)
     {
         var path = context.Request.Path;
-        if (!store.IsMulti || !(path.StartsWithSegments("/api") || path.StartsWithSegments("/hubs")))
+        if (!store.IsMulti || !(path.StartsWithSegments("/api") || path.StartsWithSegments("/hubs") || path.StartsWithSegments(HangfireDashboardAuthorization.Path)))
         {
             await next(context);
             return;

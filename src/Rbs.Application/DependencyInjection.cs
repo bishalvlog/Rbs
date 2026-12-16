@@ -44,6 +44,7 @@ public static class DependencyInjection
         services.AddScoped<PurchasingService>();
         services.AddScoped<ReportService>();
         services.AddScoped<AuditLogService>();
+        services.AddScoped<Features.ErrorLogs.ErrorLogService>();
 
         services.AddScoped<SystemSettingService>();
         services.AddScoped<MenuAccessService>();

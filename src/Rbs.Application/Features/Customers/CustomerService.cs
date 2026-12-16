@@ -8,18 +8,28 @@ using Rbs.Domain.Enums;
 
 namespace Rbs.Application.Features.Customers;
 
-/// <summary>Customer lookup, loyalty history and credit (FR-CUS-01..03, FR-PAY-05, gap I11).</summary>
+/// <summary>Customer lookup, membership, loyalty history and credit (FR-CUS-01..03, FR-PAY-05, gap I11).</summary>
 public sealed class CustomerService(IRbsDbContext db, ICurrentUser current, IClock clock, ShiftService shifts, PermissionService permissions)
 {
     private IQueryable<CustomerDto> Project(IQueryable<Customer> q) => q.Select(c => new CustomerDto(
         c.CustomerId, c.FullName, c.Phone, c.Email, c.PanNo, c.Address, c.LoyaltyPoints, c.DateOfBirth,
         db.Payments.Where(p => p.CustomerId == c.CustomerId && p.Status == PaymentStatus.Success
                 && ((p.Method == PaymentMethod.Credit && (p.Kind == PaymentKind.BillPayment || p.Kind == PaymentKind.Refund)) || p.Kind == PaymentKind.CreditSettlement))
-            .Sum(p => p.Kind == PaymentKind.CreditSettlement ? -p.Amount : p.Amount)));
+            .Sum(p => p.Kind == PaymentKind.CreditSettlement ? -p.Amount : p.Amount),
+        c.IsMember, c.MemberSince));
 
-    public async Task<PagedResult<CustomerDto>> SearchAsync(string? search, PageQuery page, CancellationToken ct)
+    /// <summary>Points history rows with the bill's invoice number and the staff user's name, in one query.</summary>
+    private IQueryable<LoyaltyTxnDto> ProjectLoyalty(IQueryable<LoyaltyTransaction> q) => q.Select(l => new LoyaltyTxnDto(
+        l.LoyaltyTransactionId, l.Type, l.BillId,
+        db.Bills.IgnoreQueryFilters().Where(b => b.BillId == l.BillId).Select(b => b.InvoiceNo).FirstOrDefault(),
+        l.Points, l.Reason, l.CreatedAt, l.CreatedBy,
+        db.Users.IgnoreQueryFilters().Where(u => u.UserId == l.CreatedBy).Select(u => u.Staff != null ? u.Staff.FullName : u.Username).FirstOrDefault()));
+
+    /// <param name="membersOnly">True when staff look up a member to attach to a bill.</param>
+    public async Task<PagedResult<CustomerDto>> SearchAsync(string? search, PageQuery page, CancellationToken ct, bool membersOnly = false)
     {
         var q = db.Customers.AsNoTracking();
+        if (membersOnly) q = q.Where(c => c.IsMember);
         if (!string.IsNullOrWhiteSpace(search))
         {
             var s = search.Trim();
@@ -59,9 +69,53 @@ public sealed class CustomerService(IRbsDbContext db, ICurrentUser current, IClo
         var visits = await paid.Select(b => b.OrderId).Distinct().CountAsync(ct);
         var spent = await paid.SumAsync(b => (decimal?)b.GrandTotal, ct) ?? 0;
         var last = await paid.MaxAsync(b => (DateTime?)b.BillDate, ct);
-        var loyalty = await db.LoyaltyTransactions.AsNoTracking().Where(l => l.CustomerId == id).OrderByDescending(l => l.CreatedAt).Take(100)
-            .Select(l => new LoyaltyTxnDto(l.LoyaltyTransactionId, l.BillId, l.Points, l.Reason, l.CreatedAt)).ToListAsync(ct);
+        var loyalty = await ProjectLoyalty(db.LoyaltyTransactions.AsNoTracking().Where(l => l.CustomerId == id)
+            .OrderByDescending(l => l.CreatedAt).ThenByDescending(l => l.LoyaltyTransactionId).Take(100)).ToListAsync(ct);
         return new CustomerHistoryDto(customer, visits, spent, last, bills, loyalty);
+    }
+
+    /// <summary>Every points change of a customer, newest first, page by page (the history above shows only the latest 100).</summary>
+    public async Task<PagedResult<LoyaltyTxnDto>> LoyaltyHistoryAsync(int id, PageQuery page, CancellationToken ct)
+    {
+        if (!await db.Customers.AnyAsync(c => c.CustomerId == id, ct)) throw new NotFoundException("Customer", id);
+        var q = db.LoyaltyTransactions.AsNoTracking().Where(l => l.CustomerId == id);
+        var total = await q.CountAsync(ct);
+        var items = await ProjectLoyalty(q.OrderByDescending(l => l.CreatedAt).ThenByDescending(l => l.LoyaltyTransactionId)
+            .Skip(page.Skip).Take(page.SafeSize)).ToListAsync(ct);
+        return new PagedResult<LoyaltyTxnDto>(items, total, page.SafePage, page.SafeSize);
+    }
+
+    /// <summary>The customer chooses to join the loyalty programme. Joining twice changes nothing.</summary>
+    public async Task<CustomerDto> JoinMembershipAsync(int id, CancellationToken ct)
+    {
+        var c = await db.Customers.FirstOrDefaultAsync(x => x.CustomerId == id, ct) ?? throw new NotFoundException("Customer", id);
+        if (!c.IsMember)
+        {
+            c.IsMember = true;
+            c.MemberSince = clock.UtcNow;
+            Audit.Write(db, current, clock, "JoinMembership", nameof(Customer), id, newValues: new { c.FullName, c.Phone });
+            await db.SaveChangesAsync(ct);
+        }
+        return await GetAsync(id, ct);
+    }
+
+    /// <summary>Manual correction of a member's points (needs loyalty.adjust). The balance can never go below zero.</summary>
+    public async Task<CustomerDto> AdjustPointsAsync(int id, LoyaltyAdjustmentRequest r, CancellationToken ct)
+    {
+        await permissions.DemandAsync(Perm.LoyaltyAdjust, ct);
+        var c = await db.Customers.FirstOrDefaultAsync(x => x.CustomerId == id, ct) ?? throw new NotFoundException("Customer", id);
+        if (!c.IsMember) throw new DomainException($"{c.FullName} is not a member, so has no points to adjust.");
+        if (c.LoyaltyPoints + r.Points < 0) throw new DomainException($"{c.FullName} has only {c.LoyaltyPoints} points.");
+        var before = c.LoyaltyPoints;
+        c.LoyaltyPoints += r.Points;
+        db.LoyaltyTransactions.Add(new LoyaltyTransaction
+        {
+            CustomerId = id, Type = LoyaltyTxnType.Adjusted, Points = r.Points, Reason = r.Reason.Trim(), CreatedAt = clock.UtcNow, CreatedBy = current.UserId,
+        });
+        Audit.Write(db, current, clock, "LoyaltyAdjust", nameof(Customer), id,
+            oldValues: new { LoyaltyPoints = before }, newValues: new { c.LoyaltyPoints, r.Points, Reason = r.Reason.Trim() });
+        await db.SaveChangesAsync(ct);
+        return await GetAsync(id, ct);
     }
 
     /// <summary>Customer pays off part of their credit (pay later) balance.</summary>

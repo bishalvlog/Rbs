@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Rbs.Application.Abstractions;
 using Rbs.Application.Billing;
 using Rbs.Application.Common;
+using Rbs.Application.Features.Customers;
 using Rbs.Application.Features.Orders;
 using Rbs.Application.Features.Outlets;
 using Rbs.Application.Features.Shifts;
@@ -57,7 +58,7 @@ public sealed class BillingService(
                 p.ReferenceNo, p.PaidAt, names.GetValueOrDefault(p.ReceivedByUserId, ""), p.Status)).ToList(),
             b.CreditNotes.OrderBy(c => c.CreditNoteId).Select(c => new CreditNoteDto(c.CreditNoteId, c.CreditNoteNo, c.FiscalYear, c.CreditDate,
                 c.Reason, c.TaxableAmount, c.VatAmount, c.TotalAmount, names.GetValueOrDefault(c.IssuedByUserId, ""))).ToList(),
-            Convert.ToBase64String(b.RowVersion));
+            Convert.ToBase64String(b.RowVersion), b.OfferPointsRedeemed, b.Customer?.IsMember ?? false);
     }
 
     public async Task<PagedResult<BillSummaryDto>> ListAsync(DateOnly? from, DateOnly? to, BillStatus? status, int? cashierId, string? search,
@@ -247,6 +248,7 @@ public sealed class BillingService(
             if (!scheme.IsActive || scheme.ValidFrom > now || (scheme.ValidTo.HasValue && scheme.ValidTo < now))
                 throw new DomainException($"{scheme.Name} is not valid now.");
             if (bill.SubTotal < scheme.MinBillAmount) throw new DomainException($"{scheme.Name} needs a bill of at least Rs {scheme.MinBillAmount:N2}.");
+            if (scheme.PointsCost > 0 && r.Scope == DiscountScope.Items) throw new DomainException($"{scheme.Name} is a member offer and applies to the whole bill.");
         }
         var type = scheme?.DiscountType ?? r.DiscountType;
         var value = scheme?.Value ?? r.Value ?? 0;
@@ -276,16 +278,21 @@ public sealed class BillingService(
         {
             var afterItems = bill.Items.Sum(i => i.Amount - i.DiscountAmount);
             var amount = value == 0 || type is null ? 0 : BillCalculator.DiscountValue(isPct, value, afterItems, scheme?.MaxDiscountAmount);
+            // a member offer costs its points only when it actually takes money off
+            var offerPoints = amount > 0 && scheme is { PointsCost: > 0 } ? scheme.PointsCost : 0;
+            var pointsNeeded = LoyaltyRules.PointsToDeduct(r.RedeemPoints, offerPoints);
             var loyaltyAmount = 0m;
-            if (r.RedeemPoints > 0)
+            if (pointsNeeded > 0)
             {
                 var customer = bill.CustomerId is null ? null : await db.Customers.FirstOrDefaultAsync(c => c.CustomerId == bill.CustomerId, ct);
-                if (customer is null) throw new DomainException("Attach a customer to redeem loyalty points.");
-                if (customer.LoyaltyPoints < r.RedeemPoints) throw new DomainException($"{customer.FullName} has only {customer.LoyaltyPoints} points.");
-                loyaltyAmount = Money.Round2(r.RedeemPoints * settings.LoyaltyPointValue);
+                if (customer is null) throw new DomainException("Attach a member to use loyalty points.");
+                if (!customer.IsMember) throw new DomainException($"{customer.FullName} is not a loyalty member.");
+                if (customer.LoyaltyPoints < pointsNeeded) throw new DomainException($"{customer.FullName} has only {customer.LoyaltyPoints} points; this needs {pointsNeeded}.");
+                loyaltyAmount = LoyaltyRules.RedemptionValue(r.RedeemPoints, settings.LoyaltyPointValue);
             }
             bill.BillDiscountAmount = Math.Min(afterItems, amount + loyaltyAmount);
             bill.LoyaltyPointsRedeemed = r.RedeemPoints;
+            bill.OfferPointsRedeemed = offerPoints;
             bill.DiscountId = amount > 0 ? scheme?.DiscountId : null;
         }
 
@@ -302,7 +309,8 @@ public sealed class BillingService(
     {
         var bill = await db.Bills.Include(b => b.Order).FirstOrDefaultAsync(b => b.BillId == id && b.OutletId == current.OutletId, ct) ?? throw new NotFoundException("Bill", id);
         if (bill.Status is not (BillStatus.Unpaid or BillStatus.PartiallyPaid)) throw new DomainException("A paid bill cannot be edited.");
-        if (bill.LoyaltyPointsRedeemed > 0 && r.CustomerId != bill.CustomerId) throw new DomainException("Remove the redeemed points before changing the customer.");
+        if (bill.LoyaltyPointsRedeemed + bill.OfferPointsRedeemed > 0 && r.CustomerId != bill.CustomerId)
+            throw new DomainException("Remove the redeemed points or member offer before changing the customer.");
         Customer? customer = null;
         if (r.CustomerId.HasValue)
             customer = await db.Customers.FirstOrDefaultAsync(c => c.CustomerId == r.CustomerId, ct) ?? throw new DomainException("Customer not found.");

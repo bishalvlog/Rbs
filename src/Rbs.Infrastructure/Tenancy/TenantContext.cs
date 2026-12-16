@@ -17,6 +17,9 @@ public sealed class TenantContext(TenantStore store) : ITenantContext
 
     public Tenant Tenant => _tenant ??= store.IsMulti ? throw new TenantNotResolvedException() : store.Default;
 
+    /// <summary>The tenant when it is known, without throwing (error logging of requests that failed before it was picked).</summary>
+    public Tenant? Current => _tenant ?? (store.IsMulti ? null : Tenant);
+
     public void Set(Tenant tenant)
     {
         if (_tenant is not null && _tenant.Code != tenant.Code)

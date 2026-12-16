@@ -21,6 +21,7 @@ public class RbsDbContext(DbContextOptions options) : DbContext(options), IRbsDb
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
     public DbSet<OverrideToken> OverrideTokens => Set<OverrideToken>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
+    public DbSet<ErrorLog> ErrorLogs => Set<ErrorLog>();
     public DbSet<DocumentSequence> DocumentSequences => Set<DocumentSequence>();
     public DbSet<Shift> Shifts => Set<Shift>();
     public DbSet<ShiftTotal> ShiftTotals => Set<ShiftTotal>();

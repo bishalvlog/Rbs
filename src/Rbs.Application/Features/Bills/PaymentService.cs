@@ -126,13 +126,24 @@ public sealed class PaymentService(
         if (bill.CustomerId.HasValue)
         {
             var customer = await db.Customers.FirstAsync(c => c.CustomerId == bill.CustomerId, ct);
-            if (bill.LoyaltyPointsRedeemed > 0)
+            var needed = LoyaltyRules.PointsToDeduct(bill.LoyaltyPointsRedeemed, bill.OfferPointsRedeemed);
+            if (needed > 0)
             {
-                if (customer.LoyaltyPoints < bill.LoyaltyPointsRedeemed) throw new DomainException($"{customer.FullName} no longer has enough points.");
-                AddLoyalty(customer, bill.BillId, -bill.LoyaltyPointsRedeemed, $"Redeemed on invoice {bill.InvoiceNo}");
+                if (!customer.IsMember) throw new DomainException($"{customer.FullName} is not a loyalty member.");
+                if (customer.LoyaltyPoints < needed) throw new DomainException($"{customer.FullName} no longer has enough points.");
+                if (bill.LoyaltyPointsRedeemed > 0)
+                    AddLoyalty(customer, bill.BillId, LoyaltyTxnType.Redeemed, -bill.LoyaltyPointsRedeemed, $"Redeemed on invoice {bill.InvoiceNo}");
+                if (bill.OfferPointsRedeemed > 0)
+                {
+                    var offer = await db.Discounts.IgnoreQueryFilters().Where(d => d.DiscountId == bill.DiscountId).Select(d => d.Name).FirstOrDefaultAsync(ct);
+                    AddLoyalty(customer, bill.BillId, LoyaltyTxnType.Redeemed, -bill.OfferPointsRedeemed, $"Member offer {offer} on invoice {bill.InvoiceNo}");
+                }
             }
-            var earned = (int)Math.Floor(bill.GrandTotal / 100m * settings.LoyaltyPointsPer100);
-            if (earned > 0) AddLoyalty(customer, bill.BillId, earned, $"Earned on invoice {bill.InvoiceNo}");
+            // only members earn; the rate is read now, so a rate change affects bills paid from then on
+            var earned = customer.IsMember ? LoyaltyRules.PointsEarned(bill.GrandTotal, settings.LoyaltyPointsPer100) : 0;
+            if (earned > 0)
+                AddLoyalty(customer, bill.BillId, LoyaltyTxnType.Earned, earned,
+                    $"Earned on invoice {bill.InvoiceNo} ({settings.LoyaltyPointsPer100:0.##} points per Rs 100)");
         }
 
         var otherOpen = await db.Bills.AnyAsync(b => b.OrderId == bill.OrderId && b.BillId != bill.BillId
@@ -166,12 +177,12 @@ public sealed class PaymentService(
         return items.Any(i => billed.GetValueOrDefault(i.OrderItemId) < i.Quantity);
     }
 
-    private void AddLoyalty(Customer customer, int billId, int points, string reason)
+    private void AddLoyalty(Customer customer, int billId, LoyaltyTxnType type, int points, string reason)
     {
         customer.LoyaltyPoints += points;
         db.LoyaltyTransactions.Add(new LoyaltyTransaction
         {
-            CustomerId = customer.CustomerId, BillId = billId, Points = points, Reason = reason, CreatedAt = clock.UtcNow, CreatedBy = current.UserId,
+            CustomerId = customer.CustomerId, BillId = billId, Type = type, Points = points, Reason = reason, CreatedAt = clock.UtcNow, CreatedBy = current.UserId,
         });
     }
 
@@ -288,7 +299,7 @@ public sealed class PaymentService(
         var net = await db.LoyaltyTransactions.Where(l => l.BillId == bill.BillId).SumAsync(l => (int?)l.Points, ct) ?? 0;
         if (net == 0) return;
         var customer = await db.Customers.FirstAsync(c => c.CustomerId == bill.CustomerId, ct);
-        AddLoyalty(customer, bill.BillId, -net, string.Format(reasonFormat, bill.InvoiceNo));
+        AddLoyalty(customer, bill.BillId, LoyaltyTxnType.Reversed, -net, string.Format(reasonFormat, bill.InvoiceNo));
     }
 
     /// <summary>Full or partial refund: a negative payment plus a credit note that reduces the sale and its VAT (FR-PAY-04, gap C4).</summary>

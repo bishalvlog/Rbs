@@ -16,6 +16,18 @@ public enum DiscountType : byte { Percentage = 1, FlatAmount = 2 }
 
 public enum DiscountAppliesTo : byte { Bill = 1, Items = 2 }
 
+/// <summary>Where an error came from: the API itself, a user's request the rules refused, the database, an outside service, the web app or a background job.</summary>
+public enum ErrorType : byte { Api = 1, User = 2, Database = 3, External = 4, Frontend = 5, Job = 6 }
+
+public enum ErrorSeverity : byte { Info = 1, Warning = 2, Error = 3, Critical = 4 }
+
+public enum ErrorSource : byte { Backend = 1, Frontend = 2 }
+
+public enum ErrorStatus : byte { New = 1, InProgress = 2, Resolved = 3, Ignored = 4 }
+
+/// <summary>Why a member's points changed: earned on a paid bill, redeemed on a bill, reversed by a void or refund, or adjusted by hand.</summary>
+public enum LoyaltyTxnType : byte { Earned = 1, Redeemed = 2, Reversed = 3, Adjusted = 4 }
+
 public enum BillStatus : byte { Unpaid = 1, PartiallyPaid = 2, Paid = 3, Void = 4, Refunded = 5 }
 
 /// <summary>Advance = a reservation deposit applied to the final bill (gap I7).</summary>

@@ -24,6 +24,7 @@ public static class Perm
     public const string ShiftManage = "shift.manage";
     public const string StaffManage = "staff.manage";
     public const string CustomerView = "customer.view";
+    public const string LoyaltyAdjust = "loyalty.adjust";
     public const string StockView = "stock.view";
     public const string StockAdjust = "stock.adjust";
     public const string PurchaseManage = "purchase.manage";
@@ -32,6 +33,8 @@ public static class Perm
     public const string UserManage = "user.manage";
     public const string RoleManage = "role.manage";
     public const string AuditView = "audit.view";
+    public const string ErrorView = "error.view";
+    public const string ErrorManage = "error.manage";
     public const string OutletSwitch = "outlet.switch";
 
     /// <summary>Actions a manager can authorise for someone else with a PIN (FR-AUTH-05).</summary>
@@ -60,6 +63,7 @@ public static class Perm
         [ShiftManage] = "Open and close cashier shifts",
         [StaffManage] = "Maintain staff records",
         [CustomerView] = "Search and add customers",
+        [LoyaltyAdjust] = "Manually adjust members' loyalty points",
         [StockView] = "View stock",
         [StockAdjust] = "Record wastage and adjustments",
         [PurchaseManage] = "Suppliers, purchase orders and receiving",
@@ -68,6 +72,8 @@ public static class Perm
         [UserManage] = "Create and edit user logins",
         [RoleManage] = "Create, edit and delete roles and their permissions",
         [AuditView] = "View the audit log",
+        [ErrorView] = "View the error log",
+        [ErrorManage] = "Change the status of logged errors and open the background jobs dashboard",
         [OutletSwitch] = "Work on any outlet",
     };
 

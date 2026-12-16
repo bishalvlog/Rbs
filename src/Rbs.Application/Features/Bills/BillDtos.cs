@@ -18,7 +18,7 @@ public sealed record BillDto(
     decimal PaidAmount, decimal Balance, BillStatus Status, int PrintCount, string? VoidReason, decimal DepositAvailable,
     decimal RefundableAmount, bool CanVoid, decimal ServiceChargeRate, decimal VatRate,
     IReadOnlyList<BillItemDto> Items, IReadOnlyList<BillTaxDto> Taxes, IReadOnlyList<PaymentDto> Payments,
-    IReadOnlyList<CreditNoteDto> CreditNotes, string RowVersion);
+    IReadOnlyList<CreditNoteDto> CreditNotes, string RowVersion, int OfferPointsRedeemed, bool CustomerIsMember);
 public sealed record BillSummaryDto(int BillId, string InvoiceNo, string FiscalYear, DateTime BillDate, string OrderNo, string? TableNo,
     string? CustomerName, string CashierName, decimal GrandTotal, decimal PaidAmount, decimal DiscountAmount, BillStatus Status,
     int PrintCount, decimal RefundedAmount);

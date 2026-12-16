@@ -27,13 +27,14 @@ public sealed record SaveTaxRequest(string Name, decimal Rate, bool IsInclusive,
 
 public sealed record DiscountDto(int DiscountId, int? OutletId, string Name, string? Code, DiscountType DiscountType, decimal Value,
     decimal MinBillAmount, decimal? MaxDiscountAmount, DateTime ValidFrom, DateTime? ValidTo, bool RequiresApproval, bool IsActive,
-    DiscountAppliesTo AppliesTo, IReadOnlyList<int> MenuItemIds, IReadOnlyList<int> CategoryIds);
+    DiscountAppliesTo AppliesTo, IReadOnlyList<int> MenuItemIds, IReadOnlyList<int> CategoryIds, int PointsCost);
 
 /// <param name="AppliesTo">Bill (default): the whole bill. Items: only lines of the listed menu items or categories.</param>
 /// <param name="CategoryIds">Item discounts: categories covered, with their sub-categories.</param>
+/// <param name="PointsCost">Member offer: points a member gives up for this discount (0 = ordinary discount). Whole-bill discounts only.</param>
 public sealed record SaveDiscountRequest(string Name, string? Code, DiscountType DiscountType, decimal Value, decimal MinBillAmount,
     decimal? MaxDiscountAmount, DateTime ValidFrom, DateTime? ValidTo, bool RequiresApproval, bool IsActive, bool AllOutlets,
-    DiscountAppliesTo AppliesTo = DiscountAppliesTo.Bill, IReadOnlyList<int>? MenuItemIds = null, IReadOnlyList<int>? CategoryIds = null);
+    DiscountAppliesTo AppliesTo = DiscountAppliesTo.Bill, IReadOnlyList<int>? MenuItemIds = null, IReadOnlyList<int>? CategoryIds = null, int PointsCost = 0);
 
 public sealed class SaveOutletSettingsRequestValidator : AbstractValidator<SaveOutletSettingsRequest>
 {
@@ -113,5 +114,8 @@ public sealed class SaveDiscountRequestValidator : AbstractValidator<SaveDiscoun
             .When(x => x.AppliesTo == DiscountAppliesTo.Items).WithName("menuItemIds").WithMessage("Choose the menu items or categories this discount covers.");
         RuleFor(x => x.AllOutlets).Equal(false).When(x => x.AppliesTo == DiscountAppliesTo.Items)
             .WithMessage("Item discounts name this outlet's menu items, so they cannot apply to all outlets.");
+        RuleFor(x => x.PointsCost).InclusiveBetween(0, 1_000_000);
+        RuleFor(x => x.AppliesTo).Equal(DiscountAppliesTo.Bill).When(x => x.PointsCost > 0)
+            .WithMessage("A member offer (points cost) applies to the whole bill.");
     }
 }
