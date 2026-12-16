@@ -47,4 +47,13 @@ public class RefreshTokenTests(ApiFactory api)
         }
         (await RefreshAsync(cookie)).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
     }
+
+    [Fact]
+    public async Task Refresh_without_a_cookie_is_a_plain_401_problem()
+    {
+        var res = await Client().PostAsync("/api/v1/auth/refresh", null);
+        res.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+        res.Content.Headers.ContentType!.MediaType.Should().Be("application/problem+json");
+        (await res.Content.ReadAsStringAsync()).Should().Contain("Session expired");
+    }
 }

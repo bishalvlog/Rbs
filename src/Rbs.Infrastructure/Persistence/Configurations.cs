@@ -46,6 +46,7 @@ internal sealed class OutletSettingsCfg : IEntityTypeConfiguration<OutletSetting
         e.Property(x => x.DiscountApprovalLimitPct).HasPrecision(5, 2);
         e.Property(x => x.LoyaltyPointsPer100).HasPrecision(5, 2);
         e.Property(x => x.LoyaltyPointValue).HasPrecision(18, 2);
+        e.Property(x => x.LayoutJson).HasMaxLength(-1); // unbounded JSON: nvarchar(max) / citext
     }
 }
 

@@ -33,6 +33,8 @@ public class OutletSettings : AuditableEntity
     public decimal LoyaltyPointValue { get; set; } = 1m;
     public int KotAmberMinutes { get; set; } = 10;
     public int KotRedMinutes { get; set; } = 20;
+    /// <summary>Sidebar menu and reports-list layout as JSON (null = app defaults). Presentational only, never permissions.</summary>
+    public string? LayoutJson { get; set; }
     public Outlet? Outlet { get; set; }
 }
 
