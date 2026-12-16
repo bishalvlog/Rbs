@@ -20,9 +20,18 @@ public sealed class AuthController(AuthService auth, IConfiguration config) : Ap
     public async Task<LoginResponse> PinLogin(PinLoginRequest request, CancellationToken ct) =>
         Issue(await auth.PinLoginAsync(request, Request.Headers.UserAgent.ToString(), ct));
 
+    /// <summary>
+    /// Exchanges the refresh cookie for a new access token. Without a cookie (the app starting on the sign-in page,
+    /// or after sign-out) this is the normal "not signed in" answer: a 401 returned directly rather than thrown, so it
+    /// is cheap and does not stop an attached debugger on every page load.
+    /// </summary>
     [AllowAnonymous, HttpPost("refresh")]
-    public async Task<LoginResponse> Refresh(CancellationToken ct)
+    [ProducesResponseType<LoginResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
+    public async Task<ActionResult<LoginResponse>> Refresh(CancellationToken ct)
     {
+        if (string.IsNullOrEmpty(Request.Cookies[RefreshCookie]))
+            return Problem(statusCode: StatusCodes.Status401Unauthorized, title: "Sign-in failed", detail: "Session expired. Sign in again.");
         try
         {
             return Issue(await auth.RefreshAsync(Request.Cookies[RefreshCookie], ct));

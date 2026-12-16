@@ -17,7 +17,7 @@ public sealed class JwtOptions
     public string Key { get; set; } = "";
     public string Issuer { get; set; } = "rbs-api";
     public string Audience { get; set; } = "rbs-web";
-    public int AccessTokenMinutes { get; set; } = 15;
+    public int AccessTokenMinutes { get; set; } = 30;
     public int RefreshTokenDays { get; set; } = 7;
 }
 

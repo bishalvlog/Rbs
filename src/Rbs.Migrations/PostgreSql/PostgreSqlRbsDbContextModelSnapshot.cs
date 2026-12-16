@@ -1413,6 +1413,10 @@ namespace Rbs.Migrations.PostgreSql
                     b.Property<int>("KotRedMinutes")
                         .HasColumnType("integer");
 
+                    b.Property<string>("LayoutJson")
+                        .HasMaxLength(-1)
+                        .HasColumnType("citext");
+
                     b.Property<decimal>("LoyaltyPointValue")
                         .HasPrecision(18, 2)
                         .HasColumnType("numeric(18,2)");

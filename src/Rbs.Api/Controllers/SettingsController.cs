@@ -7,7 +7,7 @@ using Rbs.Domain.Enums;
 namespace Rbs.Api.Controllers;
 
 [Route(Base + "settings")]
-public sealed class SettingsController(OutletService outlets, OutletImageService images) : ApiController
+public sealed class SettingsController(OutletService outlets, OutletImageService images, LayoutSettingsService layout) : ApiController
 {
     /// <summary>Outlet settings; every signed-in user can read them (rates drive the bill preview).</summary>
     [HttpGet("outlet")] public Task<OutletSettingsDto> Get(CancellationToken ct) => outlets.CurrentAsync(ct);
@@ -29,6 +29,21 @@ public sealed class SettingsController(OutletService outlets, OutletImageService
             await images.SaveAsync(kind, stream, file.Length, ct);
         return await outlets.CurrentAsync(ct);
     }
+
+    /// <summary>
+    /// The outlet's sidebar menu and reports-list layout; every signed-in user can read it (the sidebar needs it).
+    /// List order is display order; empty lists (an outlet that never saved one) mean "use the app defaults".
+    /// Purely presentational: a hidden entry is only left out of the menu, it never grants or removes a permission.
+    /// </summary>
+    [HttpGet("layout")] public Task<LayoutSettingsDto> GetLayout(CancellationToken ct) => layout.GetLayoutAsync(ct);
+
+    /// <summary>
+    /// Replaces the outlet's sidebar menu and reports-list layout. Menu keys are frontend ids (lowercase letters, digits,
+    /// - and _); report keys must be existing reports; keys are unique per list; at most 50 entries per list. Send empty
+    /// lists to go back to the app defaults. Purely presentational: hiding an entry never grants or removes a permission.
+    /// </summary>
+    [HttpPut("layout"), HasPermission(Perm.SettingsManage)]
+    public Task<LayoutSettingsDto> SaveLayout(SaveLayoutSettingsRequest r, CancellationToken ct) => layout.SaveLayoutAsync(r, ct);
 
     /// <summary>Removes the outlet's logo or banner; the app falls back to its default look.</summary>
     [HttpDelete("outlet/{kind}"), HasPermission(Perm.SettingsManage)]
